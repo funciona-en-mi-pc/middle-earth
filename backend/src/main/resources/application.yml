@@ -1,0 +1,49 @@
+# =========================================================
+# MIDDLE-EARTH: THE LOST AGE — configuracion del backend
+# ---------------------------------------------------------
+# Cada valor se puede cambiar con una variable de entorno:
+# ${NOMBRE:valor_por_defecto}. Asi el mismo .jar sirve en tu
+# equipo (localhost) y dentro de Docker (docker-compose.yml
+# le pasa DB_HOST=database).
+# =========================================================
+server:
+  port: 8080
+
+spring:
+  application:
+    name: middle-earth-backend
+
+  datasource:
+    url: jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3306}/${DB_NAME:tierra_media}?useSSL=false&allowPublicKeyRetrieval=true&characterEncoding=UTF-8
+    username: ${DB_USER:tienda}
+    password: ${DB_PASSWORD:tienda123}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+
+  jpa:
+    # validate: Hibernate NO crea ni cambia tablas. Solo revisa
+    # que las entidades calcen con el script de database/.
+    # La estructura la manda el SQL, igual que en las etapas 1 y 2.
+    hibernate:
+      ddl-auto: validate
+      # Usa los nombres tal como estan en @Table y @Column. Sin
+      # esto Spring los pasa a minusculas, y MySQL en Linux
+      # distingue PRODUCTO de producto.
+      naming:
+        physical-strategy: org.hibernate.boot.model.naming.PhysicalNamingStrategyStandardImpl
+    open-in-view: false
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+
+# JWT: la clave con que se firman los tokens y cuanto duran.
+# En produccion la clave llega por variable de entorno.
+jwt:
+  secret: ${JWT_SECRET:LaComunidadDelAnilloGuardaEstaClaveSecreta2026!}
+  expiration-minutes: ${JWT_EXPIRATION_MINUTES:120}
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+    operations-sorter: alpha
+    tags-sorter: alpha
