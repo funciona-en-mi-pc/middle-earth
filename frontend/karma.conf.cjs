@@ -71,7 +71,8 @@ if (!process.env.CHROME_BIN) {
      node_modules ... no es codigo nuestro
      los .spec ...... medir la cobertura de las pruebas no
                       tiene sentido
-     los datos ...... datosIniciales.js es una lista, no logica
+     src/pruebas/ ... el backend de mentira y los ayudantes de
+                      las pruebas: tampoco es codigo de la app
    --------------------------------------------------------- */
 const complementoCobertura = {
   name: 'istanbul',
@@ -81,7 +82,7 @@ const complementoCobertura = {
 
       if (ruta.includes('/node_modules/')) return null
       if (/\.spec\.jsx?$/.test(ruta)) return null
-      if (ruta.includes('/src/data/')) return null
+      if (ruta.includes('/src/pruebas/')) return null
 
       const codigo = await fs.promises.readFile(args.path, 'utf8')
 

@@ -11,7 +11,7 @@ import { AuthContext } from './AuthContext.js'
      const { usuario, login, logout } = useAuth()
 
      usuario ... el que entro, o null si no hay nadie
-     login ..... (email, password) => { ok, usuario } | { ok, error }
+     login ..... async (email, password) => { ok, usuario } | { ok, error }
      logout .... cierra la sesion
 
    Un "hook" es una funcion que empieza por use y que da

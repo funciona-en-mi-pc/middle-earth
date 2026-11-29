@@ -11,12 +11,10 @@ import './styles/styles.css'
 
 import App from './App.jsx'
 import AuthProvider from './context/AuthProvider.jsx'
-import { sembrarDatos } from './services/storage.js'
 
-/* Siembra las nueve tablas en localStorage si todavia no
-   existen. Va antes de dibujar, para que la primera pagina ya
-   encuentre los datos. */
-sembrarDatos()
+/* En la etapa 2 aqui se sembraban las tablas en localStorage.
+   Ya no hace falta: los datos viven en MySQL y los siembra el
+   script database/02_datos.sql al crear la base. */
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>

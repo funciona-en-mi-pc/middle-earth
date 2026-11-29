@@ -1,10 +1,9 @@
-import { cleanup, render, screen } from '@testing-library/react'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { cleanup, screen } from '@testing-library/react'
+import { Route, Routes } from 'react-router-dom'
 
 import RutaProtegida from './RutaProtegida.jsx'
-import AuthProvider from '../context/AuthProvider.jsx'
-import { cerrarSesion, iniciarSesion } from '../services/authService.js'
-import { reiniciarDatos } from '../services/storage.js'
+import { ARAGORN, CEBADILLA, ELROND, conSesion, simularApi, sinSesion } from '../pruebas/apiFalsa.js'
+import { dibujar } from '../pruebas/dibujar.js'
 
 /* =========================================================
    Pruebas de RutaProtegida.jsx — Javier, tarea #29
@@ -13,127 +12,104 @@ import { reiniciarDatos } from '../services/storage.js'
    DONDE manda a cada uno, asi que se monta un mapa de rutas
    de mentira con un texto en cada destino.
 
+   Se prueban los tres casos: sin sesion, con sesion de otro
+   tipo, y mercader sin el cargo (el VENDEDOR del Anexo 1).
    ========================================================= */
 
-function dibujar(ruta, tipo) {
-  return render(
-    <MemoryRouter initialEntries={[ruta]}>
-      <AuthProvider>
-        <Routes>
-          <Route path="/login" element={<p>Me mandaron al login</p>} />
-          <Route element={<RutaProtegida tipo={tipo} />}>
-            <Route path="/secreta" element={<p>Entre a la pagina secreta</p>} />
-          </Route>
-        </Routes>
-      </AuthProvider>
-    </MemoryRouter>,
+function mapa({ tipo, cargo } = {}) {
+  return (
+    <Routes>
+      <Route path="/login" element={<p>Me mandaron al login</p>} />
+      <Route element={<RutaProtegida tipo={tipo} cargo={cargo} />}>
+        <Route path="/secreta" element={<p>Entre a la página secreta</p>} />
+      </Route>
+    </Routes>
   )
 }
 
-const entre = () => screen.queryByText('Entre a la pagina secreta') !== null
-const rebotado = () => screen.queryByText('Me mandaron al login') !== null
-const sinPermiso = () => screen.queryByText('Esta puerta no es para ti') !== null
+const entre = () => screen.queryByText('Entre a la página secreta') !== null
 
 describe('RutaProtegida', () => {
   beforeEach(() => {
-    reiniciarDatos()
-    cerrarSesion()
+    sinSesion()
+    simularApi()
   })
 
   afterEach(() => {
     cleanup()
-    cerrarSesion()
+    sinSesion()
   })
 
-  describe('sin indicar tipo: basta con tener sesion', () => {
-    it('rebota al login a quien no ha entrado', () => {
-      dibujar('/secreta')
+  describe('sin indicar tipo: basta con tener sesión', () => {
+    it('rebota al login a quien no ha entrado, con el motivo en la URL', () => {
+      dibujar(mapa(), { ruta: '/secreta' })
+
       expect(entre()).toBe(false)
-      expect(rebotado()).toBe(true)
+      expect(screen.getByText('Me mandaron al login')).toBeTruthy()
+      expect(screen.getByTestId('donde').textContent).toBe('ruta: /login?motivo=entra-primero')
     })
 
     it('deja pasar a un jugador', () => {
-      iniciarSesion('aragorn@gondor.me', 'aragorn123')
-      dibujar('/secreta')
+      conSesion(ARAGORN)
+      dibujar(mapa(), { ruta: '/secreta' })
       expect(entre()).toBe(true)
     })
 
-    it('deja pasar tambien a un mercader', () => {
-      iniciarSesion('elrond@rivendel.me', 'elrond123')
-      dibujar('/secreta')
+    it('deja pasar a un mercader', () => {
+      conSesion(ELROND)
+      dibujar(mapa(), { ruta: '/secreta' })
       expect(entre()).toBe(true)
     })
   })
 
-  describe('tipo="JUGADOR"', () => {
+  describe('tipo="JUGADOR": solo compran los jugadores', () => {
     it('deja pasar al jugador', () => {
-      iniciarSesion('aragorn@gondor.me', 'aragorn123')
-      dibujar('/secreta', 'JUGADOR')
+      conSesion(ARAGORN)
+      dibujar(mapa({ tipo: 'JUGADOR' }), { ruta: '/secreta' })
       expect(entre()).toBe(true)
     })
 
-    /* En el SQL, VENTA.jugador_id es NOT NULL: el carrito y
-       los pedidos son cosa de jugadores. */
-    it('para al mercader y se lo explica', () => {
-      iniciarSesion('elrond@rivendel.me', 'elrond123')
-      dibujar('/secreta', 'JUGADOR')
+    it('al mercader le explica que no es su zona, sin mandarlo al login', () => {
+      conSesion(ELROND)
+      dibujar(mapa({ tipo: 'JUGADOR' }), { ruta: '/secreta' })
 
       expect(entre()).toBe(false)
-      expect(sinPermiso()).toBe(true)
-      expect(screen.getByText(/solo para jugadores/)).toBeTruthy()
-    })
-
-    /* No lo manda al login: ahi el mensaje no se veria */
-    it('no lo rebota al login', () => {
-      iniciarSesion('elrond@rivendel.me', 'elrond123')
-      dibujar('/secreta', 'JUGADOR')
-      expect(rebotado()).toBe(false)
+      expect(screen.getByText('Esta puerta no es para ti')).toBeTruthy()
+      expect(screen.getByText('Volver a el panel').getAttribute('href')).toBe('/admin')
     })
   })
 
-  describe('tipo="MERCADER"', () => {
-    it('deja pasar al mercader', () => {
-      iniciarSesion('elrond@rivendel.me', 'elrond123')
-      dibujar('/secreta', 'MERCADER')
-      expect(entre()).toBe(true)
-    })
-
-    /* Es lo que hacia exigirAdministrador() en el mockup */
-    it('para al jugador que escribe /admin en la URL', () => {
-      iniciarSesion('aragorn@gondor.me', 'aragorn123')
-      dibujar('/secreta', 'MERCADER')
+  describe('tipo="MERCADER": el panel', () => {
+    it('al jugador le ofrece volver a la tienda', () => {
+      conSesion(ARAGORN)
+      dibujar(mapa({ tipo: 'MERCADER' }), { ruta: '/secreta' })
 
       expect(entre()).toBe(false)
-      expect(sinPermiso()).toBe(true)
-      expect(screen.getByText(/solo para mercaderes/)).toBeTruthy()
-    })
-
-    /* Y le ofrece la salida que si le corresponde */
-    it('le ofrece volver a la tienda', () => {
-      iniciarSesion('aragorn@gondor.me', 'aragorn123')
-      dibujar('/secreta', 'MERCADER')
       expect(screen.getByText('Volver a la tienda').getAttribute('href')).toBe('/')
     })
 
-    it('al mercader le ofrece volver al panel', () => {
-      iniciarSesion('elrond@rivendel.me', 'elrond123')
-      dibujar('/secreta', 'JUGADOR')
-      expect(screen.getByText('Volver a el panel').getAttribute('href')).toBe('/admin')
-    })
-
-    /* VENDEDOR y HERRERO entran al panel; lo que no pueden es
-       crear, editar ni borrar. Eso lo decide cada pagina. */
-    it('deja pasar a un mercader que no es administrador', () => {
-      iniciarSesion('cebadilla@pony.me', 'cebadilla1')
-      dibujar('/secreta', 'MERCADER')
-      expect(entre()).toBe(true)
+    it('sin sesión, al login', () => {
+      dibujar(mapa({ tipo: 'MERCADER' }), { ruta: '/secreta' })
+      expect(screen.getByText('Me mandaron al login')).toBeTruthy()
     })
   })
 
-  it('al cerrar la sesion deja de dejar pasar', () => {
-    iniciarSesion('aragorn@gondor.me', 'aragorn123')
-    cerrarSesion()
-    dibujar('/secreta')
-    expect(entre()).toBe(false)
+  /* Anexo 1: el VENDEDOR solo ve productos y pedidos */
+  describe('cargo="ADMINISTRADOR": lo que el vendedor no puede ver', () => {
+    it('deja pasar al ADMINISTRADOR', () => {
+      conSesion(ELROND)
+      dibujar(mapa({ tipo: 'MERCADER', cargo: 'ADMINISTRADOR' }), { ruta: '/secreta' })
+      expect(entre()).toBe(true)
+    })
+
+    it('al VENDEDOR le explica que esa sala no es para su cargo', () => {
+      conSesion(CEBADILLA)
+      dibujar(mapa({ tipo: 'MERCADER', cargo: 'ADMINISTRADOR' }), { ruta: '/secreta' })
+
+      expect(entre()).toBe(false)
+      expect(screen.getByText('Esta sala es del consejo')).toBeTruthy()
+      expect(screen.getByText(/tu cargo es VENDEDOR/)).toBeTruthy()
+      expect(screen.getByText('Volver al tablero').getAttribute('href')).toBe('/admin')
+    })
   })
 })

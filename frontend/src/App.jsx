@@ -64,6 +64,9 @@ import Dashboard from './pages/admin/Dashboard.jsx'
      tipo="JUGADOR" ..... carrito y pedidos: solo compran los
                           jugadores (VENTA.jugador_id NOT NULL)
      tipo="MERCADER" .... el panel entero
+     cargo="ADMINISTRADOR"  lo que el VENDEDOR no puede ver:
+                          movimientos, auditoria, jugadores y
+                          mercaderes (Anexo 1, etapa 3)
    ========================================================= */
 
 function App() {
@@ -102,11 +105,15 @@ function App() {
         <Route path="/admin" element={<AdminLayout />}>
           <Route index element={<Dashboard />} />
           <Route path="productos" element={<AdminProductos />} />
-          <Route path="movimientos" element={<AdminMovimientos />} />
-          <Route path="auditoria" element={<AdminAuditoria />} />
-          <Route path="jugadores" element={<AdminJugadores />} />
-          <Route path="mercaderes" element={<AdminMercaderes />} />
           <Route path="pedidos" element={<AdminPedidos />} />
+
+          {/* Solo el ADMINISTRADOR */}
+          <Route element={<RutaProtegida tipo="MERCADER" cargo="ADMINISTRADOR" />}>
+            <Route path="movimientos" element={<AdminMovimientos />} />
+            <Route path="auditoria" element={<AdminAuditoria />} />
+            <Route path="jugadores" element={<AdminJugadores />} />
+            <Route path="mercaderes" element={<AdminMercaderes />} />
+          </Route>
         </Route>
       </Route>
 

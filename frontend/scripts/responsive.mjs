@@ -16,10 +16,10 @@
    columna de la rejilla le faltaba min-width:0. Mirando las
    paginas no se notaba, porque el navegador deja hacer scroll.
 
-   COMO SE USA
+   COMO SE USA (etapa 3)
    Hacen falta tres cosas a la vez, en tres terminales:
 
-     1. npm run build && npx vite preview --port 4173
+     1. docker compose up        (en la raiz del repo: tienda en :8081)
      2. google-chrome --headless --remote-debugging-port=9222 \
           --user-data-dir=/tmp/chrome-resp about:blank
         (en Windows: "C:\Program Files\Google\Chrome\Application\chrome.exe")
@@ -32,7 +32,7 @@
    DevTools con el WebSocket que ya trae Node.
    ========================================================= */
 
-const BASE = process.env.BASE || 'http://localhost:4173'
+const BASE = process.env.BASE || 'http://localhost:8081'
 const CDP = 'http://localhost:9222'
 
 const ANCHOS = [
@@ -63,10 +63,13 @@ const RUTAS = [
   { ruta: '/admin/pedidos', sesion: 'mercader' },
 ]
 
-const SESIONES = {
-  jugador: { tipo: 'JUGADOR', id: 4 },
-  mercader: { tipo: 'MERCADER', id: 2 },
+/* Las sesiones se piden al backend de verdad: desde la etapa 3
+   la sesion es un token JWT y no se puede inventar. */
+const CUENTAS = {
+  jugador: { email: 'aragorn@gondor.me', password: 'aragorn123' },
+  mercader: { email: 'elrond@rivendel.me', password: 'elrond123' },
 }
+const SESIONES = {}
 
 /* --- cliente minimo del protocolo DevTools --- */
 let ws, siguienteId = 1
@@ -156,26 +159,18 @@ const MEDIDA = `(() => {
 async function main() {
   await conectar()
 
-  /* Siembra los datos una vez y crea una venta confirmada,
-     para que las tablas tengan filas de verdad que medir. */
+  /* Inicia sesion con cada cuenta y guarda { token, usuario },
+     lo mismo que guarda el frontend al entrar. */
+  for (const [nombre, cuenta] of Object.entries(CUENTAS)) {
+    const respuesta = await fetch(`${BASE}/api/v1/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(cuenta),
+    })
+    if (!respuesta.ok) throw new Error(`No se pudo iniciar sesion como ${nombre}: ${respuesta.status}`)
+    SESIONES[nombre] = await respuesta.json()
+  }
   await irA(BASE + '/')
-  await evaluar(`(() => {
-    const leer = (k) => JSON.parse(localStorage.getItem(k) || 'null')
-    const guardar = (k, v) => localStorage.setItem(k, JSON.stringify(v))
-    guardar('me_ventas', [{ ventaId: 1001, jugadorId: 4, mercaderId: 1,
-      fechaVenta: new Date().toISOString(), estado: 'CONFIRMADA' }])
-    guardar('me_detalles_venta', [
-      { detalleId: 1, ventaId: 1001, productoId: 6, cantidad: 3, precioUnitario: 50 },
-      { detalleId: 2, ventaId: 1001, productoId: 5, cantidad: 1, precioUnitario: 900 }])
-    guardar('me_movimientos_stock', [
-      { movimientoId: 1, productoId: 6, fechaMovimiento: new Date().toISOString(),
-        tipoMovimiento: 'SALIDA', cantidad: 3, ventaId: 1001, observacion: 'Salida por venta' }])
-    guardar('me_auditoria_producto', [
-      { auditoriaId: 1, productoId: 1, fechaCambio: new Date().toISOString(),
-        usuarioBd: 'elrond@rivendel.me', campoModificado: 'PRECIO',
-        valorAnterior: '1500', valorNuevo: '1700' }])
-    return leer('me_productos')?.length
-  })()`)
 
   const problemas = []
 
@@ -189,7 +184,7 @@ async function main() {
 
     for (const { ruta, sesion } of RUTAS) {
       await evaluar(sesion
-        ? `localStorage.setItem('me_sesion', '${JSON.stringify(SESIONES[sesion])}')`
+        ? `localStorage.setItem('me_sesion', ${JSON.stringify(JSON.stringify(SESIONES[sesion]))})`
         : `localStorage.removeItem('me_sesion')`)
 
       await irA(BASE + ruta)

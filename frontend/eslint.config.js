@@ -26,8 +26,14 @@ export default defineConfig([
      expect, beforeEach...). Sin esto, eslint las marcaria como
      "no esta definido". */
   {
-    files: ['**/*.spec.js'],
+    files: ['**/*.spec.js', 'src/pruebas/**/*.js'],
     languageOptions: { globals: globals.jasmine },
+  },
+
+  /* vite.config.js corre en Node: lee process.env.BACKEND_URL */
+  {
+    files: ['vite.config.js'],
+    languageOptions: { globals: globals.node },
   },
 
   /* Los archivos .cjs de Karma son CommonJS y corren en Node,
