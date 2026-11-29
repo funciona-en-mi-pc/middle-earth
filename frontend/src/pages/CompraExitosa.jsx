@@ -3,11 +3,13 @@ import Container from 'react-bootstrap/Container'
 import Table from 'react-bootstrap/Table'
 import { Link, useLocation, useParams } from 'react-router-dom'
 
+import Cargando from '../components/Cargando.jsx'
 import CintaRegion from '../components/CintaRegion.jsx'
 import { useAuth } from '../context/useAuth.js'
-import { obtenerProducto } from '../services/productoService.js'
-import { detallesDeVenta, obtenerVenta, totalVenta } from '../services/ventaService.js'
+import { rutaImagen } from '../services/productoService.js'
+import { obtenerVenta } from '../services/ventaService.js'
 import { formatearFecha, formatearOro } from '../utils/formatos.js'
+import { useCarga } from '../utils/useCarga.js'
 
 /* Compra exitosa — Anexo 1, vista "PAGO CORRECTO"
    ---------------------------------------------------------
@@ -29,8 +31,10 @@ import { formatearFecha, formatearOro } from '../utils/formatos.js'
 
    LA BOLETA ES DE QUIEN LA COMPRO
    RutaProtegida solo exige SER jugador, no ser ESE jugador:
-   con el id en la URL, cualquiera veria la compra ajena. Por
-   eso se comprueba el dueno aqui, igual que MisPedidos.
+   con el id en la URL, cualquiera podria pedir la compra
+   ajena. Desde la etapa 3 eso lo impide el BACKEND: si la
+   venta es de otro responde 404, igual que si no existiera.
+   La comprobacion de abajo queda como segunda barrera.
    Y solo hay boleta si la venta se confirmo: con el id de un
    carrito abierto, esta pagina diria "pago aceptado" por algo
    que nadie pago. */
@@ -40,8 +44,16 @@ function CompraExitosa() {
   const { state } = useLocation()
   const { usuario } = useAuth()
 
-  const venta = obtenerVenta(ventaId)
+  const { datos: venta, cargando, error } = useCarga(() => obtenerVenta(ventaId), [ventaId])
   const envio = state?.envio
+
+  if (cargando || error) {
+    return (
+      <Container fluid="xxl" className="px-3 px-lg-4 py-5">
+        <Cargando error={error} />
+      </Container>
+    )
+  }
 
   /* El mismo aviso para las tres: que no exista, que sea de
      otro o que no este pagada. Asi no confirmamos que ese id
@@ -61,23 +73,35 @@ function CompraExitosa() {
     )
   }
 
-  const lineas = detallesDeVenta(venta.ventaId)
-
   return (
     <>
-      <CintaRegion region="minas-tirith" nombre="Minas Tirith" subtitulo="El trato esta cerrado" />
+      <CintaRegion region="minas-tirith" nombre="Minas Tirith" subtitulo="El trato está cerrado" />
 
       <Container fluid="xxl" className="px-3 px-lg-4">
         <header className="page-head">
           <p className="eyebrow">Pago aceptado</p>
           <h1>Compra realizada</h1>
           <p className="lede">
-            Tu encargo quedo registrado como <strong>ME-{venta.ventaId}</strong>.
+            Tu encargo quedó registrado como <strong>ME-{venta.ventaId}</strong>.
           </p>
         </header>
 
+        {/* El botin: cada objeto comprado cae en su casilla, uno
+            tras otro, como al abrir un cofre en un juego. Es la
+            unica animacion de la tienda que no pide el usuario;
+            con movimiento reducido aparecen quietos. */}
+        <ul className="botin" aria-label="Botín obtenido">
+          {venta.detalles.map((linea, i) => (
+            <li key={linea.detalleId} style={{ '--i': i }}>
+              <img src={rutaImagen({ imagen: `${linea.productoId}.jpg` })} alt="" />
+              <span className="botin-nombre">{linea.productoNombre}</span>
+              <span className="botin-cantidad">×{linea.cantidad}</span>
+            </li>
+          ))}
+        </ul>
+
         <Alert variant="success">
-          El oro cambio de manos. Ya puedes seguir tu camino.
+          El oro cambió de manos. Ya puedes seguir tu camino.
         </Alert>
 
         {envio && (
@@ -99,18 +123,14 @@ function CompraExitosa() {
               </tr>
             </thead>
             <tbody>
-              {lineas.map((linea) => {
-                const producto = obtenerProducto(linea.productoId)
-
-                return (
-                  <tr key={linea.detalleId}>
-                    <td>{producto ? producto.nombre : 'Objeto retirado'}</td>
-                    <td className="num">{linea.cantidad}</td>
-                    <td className="num">{formatearOro(linea.precioUnitario)}</td>
-                    <td className="num">{formatearOro(linea.cantidad * linea.precioUnitario)}</td>
-                  </tr>
-                )
-              })}
+              {venta.detalles.map((linea) => (
+                <tr key={linea.detalleId}>
+                  <td>{linea.productoNombre}</td>
+                  <td className="num">{linea.cantidad}</td>
+                  <td className="num">{formatearOro(linea.precioUnitario)}</td>
+                  <td className="num">{formatearOro(linea.subtotal)}</td>
+                </tr>
+              ))}
             </tbody>
           </Table>
         </div>
@@ -120,7 +140,7 @@ function CompraExitosa() {
             <span className="carrito-items">{formatearFecha(venta.fechaVenta)}</span>
             <span className="carrito-total">
               <span className="coin" aria-hidden="true"></span>
-              {formatearOro(totalVenta(venta.ventaId))}
+              {formatearOro(venta.total)}
             </span>
           </div>
 

@@ -1,155 +1,96 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { cleanup, fireEvent, screen } from '@testing-library/react'
 
 import Carrito from './Carrito.jsx'
-import AuthProvider from '../context/AuthProvider.jsx'
-import { cerrarSesion, iniciarSesion } from '../services/authService.js'
-import { stockDisponible } from '../services/inventarioService.js'
-import { reiniciarDatos } from '../services/storage.js'
-import {
-  agregarProducto,
-  crearVenta,
-  listarVentas,
-  obtenerVenta,
-} from '../services/ventaService.js'
+import { ARAGORN, ELROND, SIN_CONTENIDO, conSesion, error, simularApi, sinSesion, venta } from '../pruebas/apiFalsa.js'
+import { dibujar } from '../pruebas/dibujar.js'
 
 /* =========================================================
    Pruebas de Carrito.jsx — Jose, tarea #33
    ---------------------------------------------------------
-   El carrito ES la venta ABIERTA del jugador, asi que estas
-   pruebas comprueban tambien que vaciar hace lo que manda el
-   SQL. Pagar ya no se hace aqui: el boton lleva a /checkout.
+   El carrito ES la venta ABIERTA del jugador. El backend la
+   devuelve con sus lineas y su total ya calculados; vaciar es
+   anularla (DELETE /carrito).
    ========================================================= */
 
-function dibujar() {
-  return render(
-    <MemoryRouter initialEntries={['/carrito']}>
-      <AuthProvider>
-        <Routes>
-          <Route path="/carrito" element={<Carrito />} />
-          <Route path="/mis-pedidos" element={<p>Estoy en mis pedidos</p>} />
-          <Route path="/checkout" element={<p>Estoy en el checkout</p>} />
-        </Routes>
-      </AuthProvider>
-    </MemoryRouter>,
-  )
-}
-
 /* La compra 10.1 del SQL: 3 Lembas y 1 Capa = 1050 oro */
-function llenarCarrito() {
-  const { venta } = crearVenta(4)
-  agregarProducto(venta.ventaId, 6, 3)
-  agregarProducto(venta.ventaId, 5, 1)
-  return venta
-}
+const LLENO = venta(1001, 'ABIERTA', [[6, 3], [5, 1]])
 
-const pulsar = (texto) => fireEvent.click(screen.getByRole('button', { name: texto }))
+const ver = () => dibujar(<Carrito />, { ruta: '/carrito', destinos: { '/checkout': 'Estoy en el checkout' } })
 
 describe('Carrito', () => {
-  beforeEach(() => {
-    reiniciarDatos()
-    cerrarSesion()
-    iniciarSesion('aragorn@gondor.me', 'aragorn123')
-  })
-
+  beforeEach(() => conSesion(ARAGORN))
   afterEach(() => {
     cleanup()
-    cerrarSesion()
+    sinSesion()
   })
 
-  it('avisa cuando esta vacio', () => {
-    dibujar()
-    expect(screen.getByText('Tu carrito esta vacio.')).toBeTruthy()
+  it('avisa cuando está vacío (el backend responde 204)', async () => {
+    simularApi({ 'GET /carrito': SIN_CONTENIDO })
+    ver()
+
+    expect(await screen.findByText('Tu carrito está vacío.')).toBeTruthy()
     expect(screen.getByText('Ir al mercado').getAttribute('href')).toBe('/catalogo')
   })
 
-  describe('con objetos dentro', () => {
-    it('lista los objetos con su precio', () => {
-      llenarCarrito()
-      dibujar()
+  it('lista los objetos con su precio y subtotal', async () => {
+    simularApi({ 'GET /carrito': LLENO })
+    ver()
 
-      expect(screen.getByText('Lembas')).toBeTruthy()
-      expect(screen.getByText('Capa Elfica')).toBeTruthy()
-    })
-
-    /* Prueba 10.1 del SQL: 3 x 50 + 1 x 900 = 1050 */
-    it('muestra el total y los objetos', () => {
-      llenarCarrito()
-      dibujar()
-
-      expect(screen.getByText('1.050 oro')).toBeTruthy()
-      expect(screen.getByText('4 objeto(s)')).toBeTruthy()
-    })
+    expect(await screen.findByText('Lembas')).toBeTruthy()
+    expect(screen.getByText('Capa Élfica')).toBeTruthy()
+    expect(screen.getByText('150 oro')).toBeTruthy()           // 3 x 50
   })
 
-  /* Confirmar la venta ya NO pasa por aqui: el carrito manda
-     al checkout, que es quien llama a confirmarVenta. Esas
-     pruebas viven ahora en Checkout.spec.js. */
-  describe('ir a pagar', () => {
-    it('lleva al checkout sin tocar la venta', () => {
-      const venta = llenarCarrito()
-      dibujar()
+  /* Prueba 10.1 del SQL: 3 x 50 + 1 x 900 = 1050 */
+  it('muestra el total y la cantidad que calculo el backend', async () => {
+    simularApi({ 'GET /carrito': LLENO })
+    ver()
 
-      fireEvent.click(screen.getByText('Ir a pagar'))
+    expect(await screen.findByText('1.050 oro')).toBeTruthy()
+    expect(screen.getByText('4 objetos')).toBeTruthy()
+  })
 
-      expect(screen.getByText('Estoy en el checkout')).toBeTruthy()
-      expect(obtenerVenta(venta.ventaId).estado).toBe('ABIERTA')
-      expect(stockDisponible(6)).toBe(37)   // 40 - 3, sin cambios
+  it('"Ir a pagar" lleva al checkout', async () => {
+    simularApi({ 'GET /carrito': LLENO })
+    ver()
+
+    fireEvent.click(await screen.findByText('Ir a pagar'))
+
+    expect(screen.getByText('Estoy en el checkout')).toBeTruthy()
+  })
+
+  /* Regla 7: vaciar es anular la venta */
+  it('vaciar pide al backend anular la venta y queda vacío', async () => {
+    let carrito = LLENO
+    const api = simularApi({
+      'GET /carrito': () => carrito,
+      'DELETE /carrito': () => { carrito = SIN_CONTENIDO; return SIN_CONTENIDO },
     })
+    ver()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Vaciar carrito' }))
+
+    expect(await screen.findByText('Carrito vaciado. El stock volvió al mercado.')).toBeTruthy()
+    expect(await screen.findByText('Tu carrito está vacío.')).toBeTruthy()
+    expect(api.llamadas('DELETE /carrito').length).toBe(1)
   })
 
-  describe('vaciar el carrito', () => {
-    /* REGLA 7: anular devuelve el stock y deja una ENTRADA */
-    it('devuelve el stock al mercado', () => {
-      llenarCarrito()
-      expect(stockDisponible(6)).toBe(37)
+  it('si no se pudo vaciar, muestra el motivo', async () => {
+    simularApi({ 'GET /carrito': LLENO, 'DELETE /carrito': error(409, 'La venta ya se encuentra anulada.') })
+    ver()
 
-      dibujar()
-      pulsar('Vaciar carrito')
+    fireEvent.click(await screen.findByRole('button', { name: 'Vaciar carrito' }))
 
-      expect(stockDisponible(6)).toBe(40)   // vuelve a 40
-      expect(stockDisponible(5)).toBe(12)
-    })
-
-    it('deja la venta ANULADA y muestra el carrito vacio', () => {
-      const venta = llenarCarrito()
-      dibujar()
-
-      pulsar('Vaciar carrito')
-
-      expect(obtenerVenta(venta.ventaId).estado).toBe('ANULADA')
-      expect(screen.getByText('Tu carrito esta vacio.')).toBeTruthy()
-    })
+    expect(await screen.findByText('La venta ya se encuentra anulada.')).toBeTruthy()
   })
 
-  /* REGLA 5: no se confirma una venta sin productos */
-  it('no deja confirmar una venta vacia', () => {
-    crearVenta(4)          // venta ABIERTA, pero sin lineas
-    dibujar()
+  /* En el SQL, VENTA.jugador_id es NOT NULL: los mercaderes no compran */
+  it('a un mercader le pide entrar como jugador, sin pedir nada al backend', () => {
+    conSesion(ELROND)
+    const api = simularApi()
+    ver()
 
-    expect(screen.getByText('Tu carrito esta vacio.')).toBeTruthy()
-    expect(screen.queryByRole('button', { name: 'Confirmar compra' })).toBeNull()
-  })
-
-  /* En el SQL, VENTA.jugador_id es NOT NULL: los mercaderes
-     no compran. */
-  it('a un mercader le pide iniciar sesion como jugador', () => {
-    cerrarSesion()
-    iniciarSesion('elrond@rivendel.me', 'elrond123')
-    dibujar()
-
-    expect(screen.getByText('inicia sesion').getAttribute('href')).toBe('/login?motivo=compra')
-  })
-
-  it('cada jugador ve solo su carrito', () => {
-    llenarCarrito()                       // de Aragorn
-
-    const deLegolas = crearVenta(2).venta
-    agregarProducto(deLegolas.ventaId, 2, 1)
-
-    dibujar()                             // la sesion es de Aragorn
-    expect(screen.getByText('1.050 oro')).toBeTruthy()
-    expect(screen.queryByText('Arco de los Galadhrim')).toBeNull()
-    expect(listarVentas({ estado: 'ABIERTA' }).length).toBe(2)
+    expect(screen.getByText('inicia sesión').getAttribute('href')).toBe('/login?motivo=compra')
+    expect(api.llamadas('GET /carrito').length).toBe(0)
   })
 })

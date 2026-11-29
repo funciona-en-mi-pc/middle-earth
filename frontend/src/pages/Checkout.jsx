@@ -7,17 +7,12 @@ import Form from 'react-bootstrap/Form'
 import Row from 'react-bootstrap/Row'
 import { Link, useNavigate } from 'react-router-dom'
 
+import Cargando from '../components/Cargando.jsx'
 import CintaRegion from '../components/CintaRegion.jsx'
 import { useAuth } from '../context/useAuth.js'
-import { obtenerProducto } from '../services/productoService.js'
-import {
-  cantidadProductos,
-  confirmarVenta,
-  detallesDeVenta,
-  totalVenta,
-  ventaAbiertaDe,
-} from '../services/ventaService.js'
-import { formatearOro } from '../utils/formatos.js'
+import { confirmarCarrito, miCarrito } from '../services/ventaService.js'
+import { contarObjetos, formatearOro } from '../utils/formatos.js'
+import { useCarga } from '../utils/useCarga.js'
 import { validarDireccion, validarEmail, validarNombre } from '../utils/validaciones.js'
 
 /* Checkout — Anexo 1, vista "COMPRAR" (paso de pago)
@@ -61,15 +56,15 @@ const REINOS = [
 
 const ENTREGAS = [
   { id: 'mensajero', nombre: 'Mensajero de Rohan', detalle: 'Tres jornadas a caballo' },
-  { id: 'aguilas', nombre: 'Aguilas de Manwe', detalle: 'Llega al amanecer' },
+  { id: 'aguilas', nombre: 'Águilas de Manwë', detalle: 'Llega al amanecer' },
 ]
 
 const PAGOS = [
   { id: 'oro', nombre: 'Oro de la Comarca', detalle: 'Monedas contantes y sonantes' },
   {
     id: 'pagare',
-    nombre: 'Pagare de Isengard',
-    detalle: 'Saruman jamas responde: este pago sera rechazado',
+    nombre: 'Pagaré de Isengard',
+    detalle: 'Saruman jamás responde: este pago será rechazado',
   },
 ]
 
@@ -90,24 +85,31 @@ function Checkout() {
   const [errores, setErrores] = useState({ nombre: '', email: '', direccion: '' })
   const [alerta, setAlerta] = useState(null)
 
+  const esJugador = usuario?.tipo === 'JUGADOR'
+
+  /* El carrito llega del backend con sus lineas y su total. */
+  const { datos: venta, cargando, error } = useCarga(
+    () => (esJugador ? miCarrito() : Promise.resolve(null)),
+    [usuario?.id, esJugador],
+  )
+
   /* RutaProtegida ya exige sesion de jugador, pero la pagina
      se defiende sola por si se usa fuera de esa ruta. */
-  if (!usuario || usuario.tipo !== 'JUGADOR') {
+  if (!esJugador) {
     return (
       <>
         <CintaRegion region="minas-tirith" nombre="Minas Tirith" subtitulo="La casa del tesoro" />
         <Container fluid="xxl" className="px-3 px-lg-4">
           <header className="page-head"><h1>Pagar</h1></header>
           <Alert variant="danger">
-            Para comprar, <Link to="/login?motivo=compra">inicia sesion</Link> como jugador.
+            Para comprar, <Link to="/login?motivo=compra">inicia sesión</Link> como jugador.
           </Alert>
         </Container>
       </>
     )
   }
 
-  const venta = ventaAbiertaDe(usuario.id)
-  const lineas = venta ? detallesDeVenta(venta.ventaId) : []
+  const lineas = venta ? venta.detalles : []
 
   const alEscribir = (evento) => {
     const { name, value } = evento.target
@@ -125,7 +127,7 @@ function Checkout() {
     setErrores((previos) => ({ ...previos, [name]: REGLAS[name](value) }))
   }
 
-  const alEnviar = (evento) => {
+  const alEnviar = async (evento) => {
     evento.preventDefault()
 
     const revision = {}
@@ -145,13 +147,15 @@ function Checkout() {
     /* Camino del pago rechazado: la venta queda ABIERTA. */
     if (campos.pago === 'pagare') {
       navigate('/compra-fallida', {
-        state: { error: 'El pagare de Isengard fue rechazado. Saruman no responde.', envio },
+        state: { error: 'El pagaré de Isengard fue rechazado. Saruman no responde.', envio },
       })
       return
     }
 
-    /* REGLA 5 y estado de la venta: el service manda. */
-    const intento = confirmarVenta(venta.ventaId)
+    /* REGLA 5 y estado de la venta: el backend manda. Recien
+       aqui se le pide confirmar; lo de arriba no viajo a ningun
+       lado. */
+    const intento = await confirmarCarrito()
     if (!intento.ok) {
       navigate('/compra-fallida', { state: { error: intento.error, envio } })
       return
@@ -159,7 +163,7 @@ function Checkout() {
 
     /* El ventaId va en la URL y no en el estado del router:
        asi la boleta sobrevive a recargar la pagina. */
-    navigate(`/compra-exitosa/${venta.ventaId}`, { state: { envio } })
+    navigate(`/compra-exitosa/${intento.venta.ventaId}`, { state: { envio } })
   }
 
   return (
@@ -168,12 +172,14 @@ function Checkout() {
 
       <Container fluid="xxl" className="px-3 px-lg-4">
         <header className="page-head">
-          <p className="eyebrow">Ultimo paso</p>
+          <p className="eyebrow">Último paso</p>
           <h1>Pagar</h1>
-          <p className="lede">Di adonde mandamos el encargo y cierra el trato.</p>
+          <p className="lede">Di adónde mandamos el encargo y cierra el trato.</p>
         </header>
 
-        {lineas.length === 0 ? (
+        {cargando || error ? (
+          <Cargando error={error} />
+        ) : lineas.length === 0 ? (
           <div className="empty-state">
             <p>No tienes nada que pagar.</p>
             <Link className="btn btn-oro" to="/catalogo">Ir al mercado</Link>
@@ -219,7 +225,7 @@ function Checkout() {
                   </Form.Group>
 
                   <Form.Group className="field" controlId="direccion">
-                    <Form.Label>Direccion <span className="req">*</span></Form.Label>
+                    <Form.Label>Dirección <span className="req">*</span></Form.Label>
                     <Form.Control
                       type="text"
                       name="direccion"
@@ -228,7 +234,7 @@ function Checkout() {
                       onBlur={alSalirDelCampo}
                       isInvalid={errores.direccion !== ''}
                       maxLength={150}
-                      placeholder="Bolson Cerrado 1, Hobbiton"
+                      placeholder="Bolsón Cerrado 1, Hobbiton"
                     />
                     <Form.Control.Feedback type="invalid">{errores.direccion}</Form.Control.Feedback>
                   </Form.Group>
@@ -276,7 +282,7 @@ function Checkout() {
 
                   <div className="btn-row">
                     <Button type="submit" className="btn-oro">
-                      Pagar {formatearOro(totalVenta(venta.ventaId))}
+                      Pagar {formatearOro(venta.total)}
                     </Button>
                     <Link className="btn btn-linea" to="/carrito">Volver al carrito</Link>
                   </div>
@@ -290,28 +296,22 @@ function Checkout() {
                 <h2>Tu encargo</h2>
 
                 <ul className="resumen-lineas">
-                  {lineas.map((linea) => {
-                    const producto = obtenerProducto(linea.productoId)
-
-                    return (
-                      <li key={linea.detalleId}>
-                        <span>{producto ? producto.nombre : 'Objeto retirado'} x{linea.cantidad}</span>
-                        <span className="num">
-                          {formatearOro(linea.cantidad * linea.precioUnitario)}
-                        </span>
-                      </li>
-                    )
-                  })}
+                  {lineas.map((linea) => (
+                    <li key={linea.detalleId}>
+                      <span>{linea.productoNombre} x{linea.cantidad}</span>
+                      <span className="num">{formatearOro(linea.subtotal)}</span>
+                    </li>
+                  ))}
                 </ul>
 
                 <div className="carrito-resumen">
                   <div>
                     <span className="carrito-items">
-                      {cantidadProductos(venta.ventaId)} objeto(s)
+                      {contarObjetos(venta.cantidadProductos)}
                     </span>
                     <span className="carrito-total">
                       <span className="coin" aria-hidden="true"></span>
-                      {formatearOro(totalVenta(venta.ventaId))}
+                      {formatearOro(venta.total)}
                     </span>
                   </div>
                 </div>

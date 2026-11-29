@@ -23,8 +23,8 @@ describe('CompraFallida', () => {
   afterEach(cleanup)
 
   it('muestra el motivo que le llega', () => {
-    dibujar({ error: 'El pagare de Isengard fue rechazado. Saruman no responde.' })
-    expect(screen.getByText(/El pagare de Isengard fue rechazado/)).toBeTruthy()
+    dibujar({ error: 'El pagaré de Isengard fue rechazado. Saruman no responde.' })
+    expect(screen.getByText(/El pagaré de Isengard fue rechazado/)).toBeTruthy()
   })
 
   it('repite el error del service tal cual', () => {

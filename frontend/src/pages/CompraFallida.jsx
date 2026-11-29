@@ -32,13 +32,13 @@ function CompraFallida() {
         <header className="page-head">
           <p className="eyebrow">Pago rechazado</p>
           <h1>No se pudo pagar</h1>
-          <p className="lede">El trato no se cerro. Tu carrito sigue intacto.</p>
+          <p className="lede">El trato no se cerró. Tu carrito sigue intacto.</p>
         </header>
 
         <Alert variant="danger">{error}</Alert>
 
         <div className="empty-state">
-          <p>Nada se cobro y ningun objeto se perdio. Puedes intentarlo otra vez.</p>
+          <p>Nada se cobró y ningún objeto se perdió. Puedes intentarlo otra vez.</p>
           <div className="btn-row">
             <Link className="btn btn-oro" to="/checkout">Reintentar el pago</Link>
             <Link className="btn btn-linea" to="/carrito">Volver al carrito</Link>
