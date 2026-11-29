@@ -25,3 +25,6 @@ dist-ssr
 
 # Informe de cobertura (npm run coverage)
 coverage
+
+# Cache de Vite
+.vite
