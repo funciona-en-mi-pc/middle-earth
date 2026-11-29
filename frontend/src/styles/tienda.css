@@ -14,41 +14,68 @@
    ========================================================= */
 
 
-/* --- Portada --- */
-.portada{
-  padding:clamp(40px, 6vw, 80px) 0 clamp(20px, 3vw, 40px);
-}
-.portada h1{ margin-bottom:6px; }
-
-/* Marco de la ilustracion: doble filete de oro, como los
-   mapas antiguos. outline-offset dibuja el segundo por fuera
-   sin necesidad de otro elemento. */
-.portada-marco{
-  border:1px solid var(--borde);
-  outline:1px solid var(--borde);
-  outline-offset:7px;
-  border-radius:var(--radio);
+/* --- Portada a pantalla completa ---
+   La ilustracion del gran mercado es el fondo y el texto va
+   encima. Dos degradados la oscurecen solo donde hace falta:
+   a la izquierda, bajo el texto, y abajo, para fundirla con la
+   pagina. El roseton (centro, arriba) queda a la vista. */
+.heroe{
+  position:relative;
+  isolation:isolate;
   overflow:hidden;
-  box-shadow:var(--sombra);
+  display:flex;
+  align-items:center;
+  min-height:clamp(480px, 76vh, 760px);
+  padding:clamp(56px, 8vw, 96px) 0;
+  border-bottom:1px solid var(--borde);
 }
-/* 16/10 es la proporcion de portada.jpg (960x600). La imagen
-   venia en 1376x768, pero el 31% derecho y el 22% inferior
-   eran cielo negro sin dibujo: se recorto el archivo, que
-   ademas quedo pesando la mitad.
-
-   Se deja la aspect-ratio, en vez de height:auto, para que el
-   hueco ya este reservado antes de que la imagen cargue y la
-   pagina no de un salto. */
-.portada-marco img{
-  width:100%;
-  aspect-ratio:16/10;
+.heroe-fondo{
+  position:absolute; inset:0; z-index:-3;
+  width:100%; height:100%;
   object-fit:cover;
-  display:block;
+  object-position:center 30%;
+  animation:heroe-entra 1.8s cubic-bezier(.2,.8,.2,1) both;
+}
+.heroe::before{
+  content:"";
+  position:absolute; inset:0; z-index:-1;
+  background:
+    linear-gradient(90deg, rgba(11,13,12,0.94) 0%, rgba(11,13,12,0.78) 34%, rgba(11,13,12,0.18) 68%, rgba(11,13,12,0.4) 100%),
+    linear-gradient(0deg, var(--obsidiana) 0%, transparent 28%);
+}
+/* La luz del roseton: el unico movimiento que no pide nadie */
+.heroe-luz{
+  position:absolute; z-index:-2;
+  left:50%; top:28%;
+  width:min(42vw, 560px); aspect-ratio:1;
+  transform:translate(-50%, -50%);
+  background:radial-gradient(circle, rgba(255,196,96,0.5), rgba(255,160,60,0.12) 45%, transparent 68%);
+  mix-blend-mode:screen;
+  animation:luz-enciende 2.6s .4s ease-out both;
+  pointer-events:none;
+}
+.heroe-texto{ max-width:560px; }
+.heroe-texto h1{ margin-bottom:6px; text-shadow:0 2px 18px rgba(0,0,0,0.7); }
+.heroe-texto .lede{ color:var(--marfil); }
+
+@keyframes heroe-entra{
+  from{ transform:scale(1.06); filter:brightness(.45); }
+  to{ transform:none; filter:none; }
+}
+@keyframes luz-enciende{
+  from{ opacity:0; }
+  55%{ opacity:1; }
+  to{ opacity:.65; }
 }
 
-/* En el celular el marco de fuera se sale de la pantalla */
-@media (max-width:991.98px){
-  .portada-marco{ outline:none; }
+/* En el celular el texto ocupa todo el ancho: la imagen se
+   oscurece pareja para que se lea, y la luz se apaga. */
+@media (max-width:767.98px){
+  .heroe{ min-height:0; }
+  .heroe::before{
+    background:linear-gradient(0deg, var(--obsidiana) 0%, rgba(11,13,12,0.78) 45%, rgba(11,13,12,0.55) 100%);
+  }
+  .heroe-luz{ display:none; }
 }
 
 

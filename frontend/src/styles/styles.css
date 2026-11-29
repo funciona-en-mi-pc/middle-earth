@@ -73,7 +73,7 @@
   --acento-rgb:201,162,39;
 
   /* ---- Tipografias ---- */
-  --fuente-titulo:'Cinzel', Georgia, serif;
+  --fuente-titulo:'Cinzel', 'Spectral', Georgia, serif;   /* las cifras salen de Spectral (ver fuentes.css) */
   --fuente-texto:'Spectral', Georgia, 'Times New Roman', serif;
   --fuente-marca:'Cinzel Decorative', 'Cinzel', Georgia, serif;
 
@@ -860,8 +860,7 @@ textarea.form-control{ min-height:132px; resize:vertical; }
   color:var(--acento-texto);
   font-weight:500;
 }
-.rail-brand h1{ font-size:1.1rem; margin:12px 0 6px; }
-.rail-brand h1::after{ content:none; }
+.rail-brand .rail-titulo{ font-family:var(--fuente-titulo); font-weight:600; font-size:1.1rem; margin:12px 0 6px; }
 .rail-brand .sub{
   margin:0;
   font-style:italic;
@@ -1543,4 +1542,495 @@ main > *{ animation:pagina-entra .5s cubic-bezier(.2,.8,.2,1) both; }
   font-family:var(--fuente-titulo);
   font-size:.95rem;
   color:var(--marfil-tenue);
+}
+
+
+/* =========================================================
+   16. AIRE DE JUEGO  (mejora visual de la etapa 3)
+   ---------------------------------------------------------
+   Lo que hace que la tienda se sienta como un RPG y no como
+   un catalogo: elegir raza con cartas, la ficha del heroe,
+   los objetos bloqueados por nivel, el brillo de la rareza y
+   el botin al comprar. Todo con la paleta de la seccion 1.
+   ========================================================= */
+
+/* --- Enlaces dentro de un aviso: en oro, no en el azul de Bootstrap --- */
+.alert a,
+.alert .alert-link{
+  color:var(--oro-claro);
+  font-weight:600;
+  text-decoration:underline;
+  text-underline-offset:3px;
+}
+.alert a:hover{ color:#F2D77E; }
+
+
+/* --- Registro: elegir raza como en la creacion de personaje --- */
+.form-card fieldset.razas legend{
+  font-family:var(--fuente-titulo);
+  font-size:0.8rem;
+  letter-spacing:0.14em;
+}
+.razas-grilla{
+  display:grid;
+  grid-template-columns:repeat(5, 1fr);
+  gap:10px;
+}
+@media (max-width:575.98px){
+  .razas-grilla{ grid-template-columns:repeat(3, 1fr); }
+}
+.raza-carta{
+  position:relative;
+  display:block;
+  aspect-ratio:3/4;
+  overflow:hidden;
+  cursor:pointer;
+  border:1px solid var(--borde);
+  border-radius:var(--radio);
+  background:var(--obsidiana);
+  transition:border-color .18s, transform .18s, box-shadow .18s;
+}
+/* El radio sigue ahi para el teclado y el lector de pantalla,
+   pero no se ve: la carta entera es la opcion. */
+.raza-carta input{
+  position:absolute;
+  opacity:0;
+  width:1px; height:1px;
+}
+.raza-carta img{
+  width:100%; height:100%;
+  object-fit:cover;
+  /* Retratos cuadrados de cuerpo entero: la carta 3:4 recorta
+     solo los costados, asi el personaje queda completo. */
+  object-position:center;
+  filter:saturate(.75) brightness(.7);
+  transition:filter .2s;
+}
+.raza-nombre{
+  position:absolute;
+  left:0; right:0; bottom:0;
+  padding:22px 6px 8px;
+  text-align:center;
+  font-family:var(--fuente-titulo);
+  font-size:0.85rem;
+  color:var(--marfil);
+  background:linear-gradient(transparent, rgba(11,13,12,0.92));
+}
+.raza-carta:hover{ border-color:var(--borde-fuerte); transform:translateY(-2px); }
+.raza-carta:hover img{ filter:saturate(.95) brightness(.9); }
+.raza-carta:has(input:checked){
+  border-color:var(--oro-claro);
+  box-shadow:0 0 0 1px var(--oro-claro), 0 0 22px rgba(229,196,90,0.35);
+}
+.raza-carta:has(input:checked) img{ filter:none; }
+.raza-carta:has(input:checked) .raza-nombre{ color:var(--oro-claro); }
+.raza-carta:has(input:focus-visible){
+  outline:2px solid var(--oro-claro);
+  outline-offset:3px;
+}
+.raza-lema{
+  margin:12px 0 0;
+  font-style:italic;
+  color:var(--marfil-tenue);
+}
+.raza-error{
+  margin:8px 0 0;
+  font-size:0.875em;
+  color:var(--rojo-texto);
+}
+
+
+/* --- Perfil: la ficha del heroe --- */
+.ficha{
+  display:grid;
+  grid-template-columns:minmax(0, 420px) minmax(0, 1fr);
+  gap:clamp(24px, 4vw, 48px);
+  align-items:center;
+  margin-bottom:36px;
+}
+@media (max-width:991.98px){
+  .ficha{ grid-template-columns:1fr; }
+}
+.ficha-retrato{
+  overflow:hidden;
+  border:1px solid var(--borde-fuerte);
+  border-radius:var(--radio);
+  box-shadow:var(--sombra), 0 0 40px rgba(var(--acento-rgb),0.12);
+}
+.ficha-retrato img{
+  display:block;
+  width:100%;
+  aspect-ratio:1/1;
+  object-fit:cover;
+}
+@media (max-width:991.98px){
+  .ficha-retrato{ max-width:420px; }
+}
+.ficha-raza{
+  margin:0;
+  font-family:var(--fuente-titulo);
+  font-size:clamp(1.8rem, 3vw, 2.4rem);
+  line-height:1.1;
+  color:var(--oro-claro);
+}
+.ficha-lema{
+  margin:6px 0 26px;
+  font-style:italic;
+  color:var(--marfil-tenue);
+}
+.ficha-nivel{
+  display:flex;
+  align-items:baseline;
+  gap:10px;
+  margin-bottom:10px;
+}
+.ficha-nivel-n{
+  font-family:var(--fuente-titulo);
+  font-size:3rem;
+  line-height:1;
+  color:var(--marfil);
+}
+.ficha-nivel-l{
+  font-family:var(--fuente-titulo);
+  letter-spacing:0.14em;
+  text-transform:uppercase;
+  font-size:0.8rem;
+  color:var(--marfil-tenue);
+}
+.barra-nivel{
+  height:10px;
+  overflow:hidden;
+  background:var(--hierro-oscuro);
+  border:1px solid var(--borde-fuerte);
+  border-radius:999px;
+}
+.barra-nivel span{
+  display:block;
+  height:100%;
+  background:linear-gradient(90deg, var(--oro), var(--oro-claro));
+  box-shadow:0 0 12px rgba(229,196,90,0.5);
+}
+.ficha-cuentas{
+  display:flex;
+  gap:36px;
+  margin:28px 0 0;
+}
+.ficha-cuentas dd{
+  margin:0;
+  font-family:var(--fuente-titulo);
+  font-size:1.8rem;
+  line-height:1;
+  color:var(--oro-claro);
+}
+.ficha-cuentas dt{
+  margin-top:6px;
+  font-weight:500;
+  font-size:0.8rem;
+  color:var(--marfil-tenue);
+}
+
+
+/* --- La rareza se nota en todo el marco, no solo en el filo --- */
+.item-card .item-thumb{
+  border-color:color-mix(in srgb, var(--rareza, var(--acento)) 45%, transparent);
+}
+.item-card.rareza-epico{
+  box-shadow:var(--sombra), 0 0 18px rgba(216,90,22,0.12);
+}
+/* Lo legendario brilla: es lo unico que lo hace */
+.item-card.rareza-legendario{
+  border-color:rgba(242,154,36,0.5);
+  box-shadow:var(--sombra), 0 0 26px rgba(242,154,36,0.22);
+}
+
+
+/* --- Objeto bloqueado por nivel (regla 3) --- */
+.item-card.bloqueada .item-thumb img{
+  filter:grayscale(.75) brightness(.55);
+}
+.item-card.bloqueada .item-thumb::after{
+  content:"";
+  position:absolute;
+  inset:0;
+  margin:auto;
+  width:44px; height:44px;
+  border:1px solid var(--borde-fuerte);
+  border-radius:50%;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23E5C45A' stroke-width='1.6' stroke-linecap='round'%3E%3Crect x='5' y='11' width='14' height='10' rx='1.5'/%3E%3Cpath d='M8 11V8a4 4 0 0 1 8 0v3'/%3E%3C/svg%3E") center / 22px no-repeat,
+    rgba(11,13,12,0.82);
+}
+.item-aviso small{
+  display:block;
+  margin-top:2px;
+  font-family:var(--fuente-texto);
+  font-size:0.85rem;
+  letter-spacing:normal;
+  text-transform:none;
+  color:var(--marfil-tenue);
+}
+
+
+/* --- Inicio: "Las cuatro artes" con su vitral --- */
+.arte{
+  position:relative;
+  display:block;
+  aspect-ratio:16/10;
+  overflow:hidden;
+  border:1px solid var(--borde);
+  border-radius:var(--radio);
+  color:var(--marfil);
+}
+.arte img{
+  width:100%; height:100%;
+  object-fit:cover;
+  object-position:20% center;
+  transition:transform .5s cubic-bezier(.2,.8,.2,1);
+}
+.arte::after{
+  content:"";
+  position:absolute; inset:0;
+  background:linear-gradient(180deg, transparent 35%, rgba(11,13,12,0.92));
+}
+.arte-nombre,
+.arte-ver{
+  position:absolute;
+  left:18px;
+  z-index:1;
+}
+.arte-nombre{
+  bottom:34px;
+  font-family:var(--fuente-titulo);
+  font-size:1.3rem;
+}
+.arte-ver{
+  bottom:14px;
+  font-family:var(--fuente-titulo);
+  font-size:0.75rem;
+  letter-spacing:0.14em;
+  text-transform:uppercase;
+  color:var(--oro-claro);
+}
+.arte:hover{ border-color:var(--borde-fuerte); color:var(--marfil); }
+.arte:hover img{ transform:scale(1.05); }
+
+
+/* --- Categorias: la ilustracion arriba, el sello encima --- */
+.categoria-thumb{
+  position:relative;
+  width:100%;
+  aspect-ratio:16/10;
+  margin-bottom:30px;
+  border:1px solid var(--borde);
+  border-radius:var(--radio);
+}
+.categoria-thumb img{
+  width:100%; height:100%;
+  object-fit:cover;
+  object-position:20% center;
+  border-radius:var(--radio);
+}
+.categoria-thumb .categoria-sello{
+  position:absolute;
+  left:50%; bottom:-30px;
+  transform:translateX(-50%);
+  width:64px; height:64px;
+  box-shadow:0 6px 16px rgba(0,0,0,0.6);
+}
+.categoria-thumb .categoria-sello .emblema{ position:static; width:34px; height:34px; }
+.categoria-card{ padding-top:20px; }
+
+
+/* --- Compra exitosa: el botin --- */
+.botin{
+  display:flex;
+  flex-wrap:wrap;
+  gap:14px;
+  margin:0 0 28px;
+  padding:0;
+  list-style:none;
+}
+.botin li{
+  width:150px;
+  padding:8px;
+  text-align:center;
+  background:var(--hierro);
+  border:1px solid var(--borde-fuerte);
+  border-radius:var(--radio);
+  animation:botin-cae .55s cubic-bezier(.2,.8,.2,1) both;
+  animation-delay:calc(var(--i, 0) * 140ms + 200ms);
+}
+.botin img{
+  display:block;
+  width:100%;
+  aspect-ratio:4/3;
+  object-fit:cover;
+  object-position:18% center;
+  border-radius:var(--radio);
+}
+.botin-nombre{
+  display:block;
+  margin-top:8px;
+  font-family:var(--fuente-titulo);
+  font-size:0.85rem;
+}
+.botin-cantidad{ color:var(--oro-claro); font-weight:600; }
+@keyframes botin-cae{
+  from{ opacity:0; transform:translateY(-22px) scale(.9); box-shadow:none; }
+  70%{ box-shadow:0 0 26px rgba(229,196,90,0.45); }
+  to{ opacity:1; transform:none; box-shadow:none; }
+}
+
+
+/* --- Detalles que salieron en la prueba de usuario --- */
+
+/* Los nombres enlazados dentro de una tabla (carrito, pedidos)
+   iban en el azul de Bootstrap: ahora en marfil y oro al pasar. */
+.table a:not(.btn){ color:var(--marfil); text-decoration:underline; text-decoration-color:var(--borde-fuerte); text-underline-offset:3px; }
+.table a:not(.btn):hover{ color:var(--oro-claro); }
+
+/* Los radios y checkboxes marcados, en oro en vez de azul */
+.form-check-input:checked{ background-color:var(--oro); border-color:var(--oro); }
+.form-check-input:focus{ border-color:var(--oro); box-shadow:0 0 0 .2rem rgba(var(--acento-rgb),0.3); }
+
+/* Los botones de una fila del panel van en linea: en el celular
+   se apilaban y cada fila media 150 px de alto. */
+td.acciones{ flex-wrap:nowrap; }
+
+
+/* =========================================================
+   17. MAS AIRE DE JUEGO  (segunda ronda)
+   ========================================================= */
+
+/* --- El retrato de la raza en la Navbar --- */
+.nav-usuario-marca{ overflow:hidden; }
+.nav-usuario-marca img{
+  width:100%; height:100%;
+  object-fit:cover;
+  object-position:50% 12%;      /* la cara, no los pies */
+  transform:scale(1.9);
+  transform-origin:50% 8%;
+}
+.nav-cuenta .nav-usuario-marca{ width:32px; height:32px; }
+
+
+/* --- Las razas en el Inicio: las mismas cartas del registro --- */
+.razas-inicio{
+  display:grid;
+  grid-template-columns:repeat(5, 1fr);
+  gap:16px;
+  margin-top:24px;
+}
+@media (max-width:991.98px){
+  .razas-inicio{ grid-template-columns:repeat(3, 1fr); }
+}
+@media (max-width:575.98px){
+  .razas-inicio{ grid-template-columns:repeat(2, 1fr); }
+}
+a.raza-carta{ color:var(--marfil); }
+a.raza-carta:focus-visible{ outline:2px solid var(--oro-claro); outline-offset:3px; }
+.raza-nombre small{
+  display:block;
+  margin-top:4px;
+  font-family:var(--fuente-texto);
+  font-style:italic;
+  font-size:0.8rem;
+  letter-spacing:normal;
+  text-transform:none;
+  color:var(--marfil-tenue);
+}
+.razas-inicio .raza-nombre{ font-size:1rem; padding:40px 10px 14px; }
+
+
+/* --- La ficha flotante del objeto, como en un RPG ---
+   Cubre la ilustracion al pasar el raton (o con el teclado) y
+   lleva el borde del color de la rareza. En pantallas tactiles
+   no aparece: ahi no existe "pasar por encima". */
+.item-ficha{ display:none; }
+@media (hover:hover){
+  .item-ficha{
+    position:absolute;
+    inset:10px;
+    display:flex;
+    flex-direction:column;
+    justify-content:center;
+    gap:6px;
+    padding:14px 16px;
+    background:rgba(11,13,12,0.9);
+    border:1px solid var(--rareza, var(--oro));
+    border-radius:var(--radio);
+    box-shadow:0 0 18px color-mix(in srgb, var(--rareza, var(--oro)) 35%, transparent);
+    font-size:0.88rem;
+    color:var(--marfil);
+    opacity:0;
+    transform:translateY(6px);
+    transition:opacity .18s, transform .18s;
+    pointer-events:none;
+  }
+  .item-ficha span:first-child{
+    font-family:var(--fuente-titulo);
+    letter-spacing:0.08em;
+    color:color-mix(in srgb, var(--rareza, var(--oro)) 70%, var(--marfil));
+  }
+  .item-ficha strong{ margin-top:4px; font-weight:600; }
+  .item-ficha strong.si{ color:var(--verde-texto); }
+  .item-ficha strong.no{ color:var(--rojo-texto); }
+  .item-thumb:hover .item-ficha,
+  .item-thumb:focus-visible .item-ficha{ opacity:1; transform:none; }
+  /* Si la ficha esta abierta, el candado sobra */
+  .item-card.bloqueada .item-thumb:hover::after{ opacity:0; }
+}
+
+
+/* --- Pagina del producto: cuanto le falta al jugador --- */
+.medidor-nivel{
+  margin-bottom:18px;
+  padding:14px 18px;
+  background:rgba(143,36,24,0.14);
+  border:1px solid rgba(196,71,47,0.55);
+  border-left:3px solid var(--rojo-claro);
+  border-radius:var(--radio);
+  color:var(--rojo-texto);
+}
+.medidor-nivel .barra-nivel{ border-color:rgba(196,71,47,0.55); }
+.medidor-falta{
+  margin:8px 0 0;
+  font-family:var(--fuente-titulo);
+  font-size:0.8rem;
+  letter-spacing:0.14em;
+  text-transform:uppercase;
+}
+
+
+/* --- Panel en el celular: cada fila es una tarjeta ---
+   El rotulo de cada renglon sale de data-etiqueta, que pone
+   useEtiquetasDeTabla copiando el <th> de la columna. */
+@media (max-width:575.98px){
+  .admin-main .table thead{ display:none; }
+  .admin-main .table,
+  .admin-main .table tbody,
+  .admin-main .table tr,
+  .admin-main .table td{ display:block; width:100%; }
+  .admin-main .table tr{ padding:12px 16px; border-bottom:1px solid var(--borde); }
+  .admin-main .table td{
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    gap:16px;
+    padding:5px 0;
+    border:0;
+    text-align:right;
+  }
+  .admin-main .table td[data-etiqueta]::before{
+    content:attr(data-etiqueta);
+    flex-shrink:0;
+    font-family:var(--fuente-titulo);
+    font-size:0.72rem;
+    letter-spacing:0.14em;
+    text-transform:uppercase;
+    color:var(--marfil-tenue);
+    text-align:left;
+  }
+  .admin-main .table td.acciones{ justify-content:flex-start; flex-wrap:wrap; padding-top:10px; }
+  .admin-main .table td.acciones::before{ content:none; }
 }

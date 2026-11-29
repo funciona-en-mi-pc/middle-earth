@@ -40,8 +40,8 @@ function ConfirmarBorrado({ mostrar, nombre, queEs, onCancelar, onConfirmar }) {
           Vas a eliminar {queEs} <strong>{nombre}</strong>.
         </p>
         <p className="lede mb-0">
-          Esto no se puede deshacer. Si solo quieres sacarlo de circulacion,
-          cierra esto y usa <strong>Inactivar</strong>: asi conserva su historial.
+          Esto no se puede deshacer. Si solo quieres sacarlo de circulación,
+          cierra esto y usa <strong>Inactivar</strong>: así conserva su historial.
         </p>
       </Modal.Body>
 
@@ -49,7 +49,7 @@ function ConfirmarBorrado({ mostrar, nombre, queEs, onCancelar, onConfirmar }) {
         <Button className="btn-linea" onClick={onCancelar}>Cancelar</Button>
         {/* autoFocus en Cancelar, no en Eliminar: si alguien
             pulsa Enter sin leer, no borra nada. */}
-        <Button className="btn-oro" onClick={onConfirmar}>Si, eliminar</Button>
+        <Button className="btn-oro" onClick={onConfirmar}>Sí, eliminar</Button>
       </Modal.Footer>
     </Modal>
   )

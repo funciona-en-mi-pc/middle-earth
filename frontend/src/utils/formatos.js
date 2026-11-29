@@ -54,3 +54,8 @@ export function formatearFechaHora(iso) {
   const hora = new Date(iso)
   return `${fecha} ${String(hora.getHours()).padStart(2, '0')}:${String(hora.getMinutes()).padStart(2, '0')}`
 }
+
+/* "1 objeto", "3 objetos": mejor que el "objeto(s)" de antes */
+export function contarObjetos(cantidad) {
+  return `${cantidad} objeto${cantidad === 1 ? '' : 's'}`
+}

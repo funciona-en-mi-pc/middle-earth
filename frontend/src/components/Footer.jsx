@@ -3,6 +3,8 @@ import Container from 'react-bootstrap/Container'
 import Row from 'react-bootstrap/Row'
 import { Link } from 'react-router-dom'
 
+import { useAuth } from '../context/useAuth.js'
+
 /* =========================================================
    Footer — el pie de la tienda
    ---------------------------------------------------------
@@ -16,11 +18,15 @@ import { Link } from 'react-router-dom'
    celular la marca queda arriba y los enlaces abajo, y en el
    computador quedan lado a lado.
 
-   El enlace al panel no se esconde aqui: eso lo hara la
-   tarea #27 (rutas protegidas), que es quien decide permisos.
+   Cada enlace aparece solo a quien le sirve (Anexo 1: el
+   cliente solo accede a la tienda):
+     Mis pedidos ...... jugador
+     Administracion ... mercader
    ========================================================= */
 
 function Footer() {
+  const { usuario } = useAuth()
+
   return (
     <footer className="site-footer">
       <Container fluid="xxl" className="px-3 px-lg-4">
@@ -28,15 +34,15 @@ function Footer() {
 
           <Col lg={5}>
             <span className="foot-marca">Middle Earth</span>
-            <span className="foot-nota">The Lost Age · Reino de fantasia epica</span>
+            <span className="foot-nota">The Lost Age · Reino de fantasía épica</span>
           </Col>
 
           <Col lg={7}>
             <nav className="foot-links">
               <Link to="/">Inicio</Link>
               <Link to="/catalogo">Mercado</Link>
-              <Link to="/mis-pedidos">Mis pedidos</Link>
-              <Link to="/admin">Administracion</Link>
+              {usuario?.tipo === 'JUGADOR' && <Link to="/mis-pedidos">Mis pedidos</Link>}
+              {usuario?.tipo === 'MERCADER' && <Link to="/admin">Administración</Link>}
             </nav>
           </Col>
 
