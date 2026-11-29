@@ -4,10 +4,12 @@ import Container from 'react-bootstrap/Container'
 import Row from 'react-bootstrap/Row'
 import { useSearchParams } from 'react-router-dom'
 
+import Cargando from '../components/Cargando.jsx'
 import CintaRegion from '../components/CintaRegion.jsx'
 import ProductoCard from '../components/ProductoCard.jsx'
 import { useAuth } from '../context/useAuth.js'
 import { listarCategorias, listarProductos } from '../services/productoService.js'
+import { useCarga } from '../utils/useCarga.js'
 
 /* Mercado — DUENO: Jose · tarea #20
    ---------------------------------------------------------
@@ -33,18 +35,21 @@ function Catalogo() {
   const [parametros, setParametros] = useSearchParams()
   const [soloMiNivel, setSoloMiNivel] = useState(false)
 
-  const categorias = listarCategorias()
   const categoriaId = parametros.get('categoria') ?? ''
 
   /* REGLA 3: el nivel solo se conoce si quien mira es un
      jugador con la sesion abierta. */
   const nivelJugador = usuario?.tipo === 'JUGADOR' ? usuario.nivel : undefined
 
-  const productos = listarProductos({
+  /* Las categorias se piden una vez; los productos, cada vez
+     que cambia un filtro: por eso los filtros van en la lista
+     de dependencias. El filtrado lo hace el backend. */
+  const { datos: categorias } = useCarga(() => listarCategorias())
+  const { datos: productos, error } = useCarga(() => listarProductos({
     categoriaId: categoriaId === '' ? undefined : categoriaId,
     soloActivos: true,
     nivelMaximo: soloMiNivel ? nivelJugador : undefined,
-  })
+  }), [categoriaId, soloMiNivel, nivelJugador])
 
   /* Cambiar de categoria reescribe la URL. Sin valor, se
      quita el parametro y se ven todas. */
@@ -54,14 +59,14 @@ function Catalogo() {
 
   return (
     <>
-      <CintaRegion region="erebor" nombre="Erebor" subtitulo="El mercado bajo la montana" />
+      <CintaRegion region="erebor" nombre="Erebor" subtitulo="El mercado bajo la montaña" />
 
       <Container fluid="xxl" className="px-3 px-lg-4">
         <header className="page-head">
           <p className="eyebrow">El mercado</p>
           <h1>Mercado</h1>
           <p className="lede">
-            Todo lo que un heroe necesita antes de partir. El precio esta en monedas de oro.
+            Todo lo que un héroe necesita antes de partir. El precio está en monedas de oro.
           </p>
         </header>
 
@@ -77,7 +82,7 @@ function Catalogo() {
               Todas
             </button>
 
-            {categorias.map((categoria) => (
+            {(categorias ?? []).map((categoria) => (
               <button
                 key={categoria.categoriaId}
                 type="button"
@@ -104,7 +109,9 @@ function Catalogo() {
           )}
         </div>
 
-        {productos.length === 0 ? (
+        {!productos ? (
+          <Cargando error={error} />
+        ) : productos.length === 0 ? (
           <p className="empty-state">No hay objetos que cumplan ese filtro.</p>
         ) : (
           <Row xs={1} sm={2} lg={4} className="g-4 pb-5">

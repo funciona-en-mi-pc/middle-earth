@@ -1,179 +1,116 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { cleanup, fireEvent, screen } from '@testing-library/react'
 
 import DetalleProducto from './DetalleProducto.jsx'
-import AuthProvider from '../context/AuthProvider.jsx'
-import { cerrarSesion, iniciarSesion } from '../services/authService.js'
-import { stockDisponible } from '../services/inventarioService.js'
-import { reiniciarDatos } from '../services/storage.js'
-import { cantidadItemsCarrito, totalVenta, ventaAbiertaDe } from '../services/ventaService.js'
+import { ARAGORN, ELROND, FRODO, conSesion, error, porId, simularApi, sinSesion, venta } from '../pruebas/apiFalsa.js'
+import { dibujar } from '../pruebas/dibujar.js'
 
 /* =========================================================
-   Pruebas de DetalleProducto.jsx — Jose, tarea #23
+   Pruebas de DetalleProducto.jsx — Jose, tarea #21
    ---------------------------------------------------------
-   La pagina lee el :id de la ruta, asi que hace falta montar
-   una ruta de verdad con <Routes> para que useParams funcione.
-
-   PRODUCTOS QUE SE USAN
-     1 Espada Dardo ..... 1500 oro, stock 5,  nivel 5
-     4 Cota de Mithril .. 5000 oro, stock 3,  nivel 15
-     8 Baston de Mago ... 3500 oro, stock 4,  nivel 40
+   La pagina AVISA antes de pulsar (sin sesion, sin nivel, sin
+   stock), pero quien decide es el backend: si responde con un
+   error, la pagina muestra ese mensaje tal cual.
    ========================================================= */
 
-function dibujar(id) {
-  return render(
-    <MemoryRouter initialEntries={[`/productos/${id}`]}>
-      <AuthProvider>
-        <Routes>
-          <Route path="/productos/:id" element={<DetalleProducto />} />
-        </Routes>
-      </AuthProvider>
-    </MemoryRouter>,
-  )
-}
-
-const boton = () => screen.getByRole('button', { name: 'Agregar al carrito' })
-
-/* Lee el valor que acompana a una etiqueta de la ficha de
-   datos. Hace falta porque el nivel y el stock pueden ser el
-   mismo numero, y buscar "5" a secas encontraria los dos. */
-const dato = (etiqueta) =>
-  screen.getByText(etiqueta).parentElement.querySelector('dd').textContent
+const ver = (id) => dibujar(<DetalleProducto />, { ruta: `/productos/${id}`, patron: '/productos/:id' })
 
 describe('DetalleProducto', () => {
-  beforeEach(() => {
-    reiniciarDatos()
-    cerrarSesion()
-  })
-
+  beforeEach(() => sinSesion())
   afterEach(() => {
     cleanup()
-    cerrarSesion()
+    sinSesion()
   })
 
-  describe('lo que muestra', () => {
-    it('muestra los datos del producto', () => {
-      dibujar(1)
-      expect(screen.getByRole('heading', { name: 'Espada Dardo' })).toBeTruthy()
-      expect(screen.getByText('1.500 oro')).toBeTruthy()
-    })
+  it('pide el producto del id de la URL y muestra sus datos', async () => {
+    simularApi({ 'GET /productos/4': porId(4) })
+    ver(4)
 
-    it('muestra el nivel requerido y las unidades', () => {
-      dibujar(1)
-      expect(dato('Nivel requerido')).toBe('5')
-      expect(dato('Unidades disponibles')).toBe('5')
-      expect(dato('Estado')).toBe('ACTIVO')
-    })
-
-    /* El stock que se muestra es el RESTANTE, no el de fabrica */
-    it('el stock baja en pantalla tras comprar', () => {
-      iniciarSesion('aragorn@gondor.me', 'aragorn123')
-      dibujar(1)
-
-      expect(dato('Unidades disponibles')).toBe('5')
-      fireEvent.click(boton())
-      expect(dato('Unidades disponibles')).toBe('4')
-    })
-
-    it('avisa si el objeto no existe', () => {
-      dibujar(999)
-      expect(screen.getByRole('heading', { name: 'Objeto no encontrado' })).toBeTruthy()
-    })
+    expect(await screen.findByRole('heading', { name: 'Cota de Mithril' })).toBeTruthy()
+    expect(screen.getByText('5.000 oro')).toBeTruthy()
+    expect(screen.getByText('Armaduras', { selector: 'p' })).toBeTruthy()
   })
 
-  describe('quien no puede comprar', () => {
-    it('sin sesion invita a entrar', () => {
-      dibujar(1)
-      expect(screen.getByText('inicia sesion').getAttribute('href')).toBe('/login?motivo=compra')
-      expect(boton().disabled).toBe(true)
-    })
-
-    /* En el SQL, VENTA.jugador_id es NOT NULL: siempre compra
-       un jugador, nunca un mercader. */
-    it('un mercader no compra', () => {
-      iniciarSesion('elrond@rivendel.me', 'elrond123')
-      dibujar(1)
-
-      expect(screen.getByText(/Los mercaderes no compran/)).toBeTruthy()
-      expect(boton().disabled).toBe(true)
-    })
-
-    /* REGLA 3: Frodo es nivel 5 y el Baston pide 40 */
-    it('avisa a Frodo que le falta nivel para el Baston', () => {
-      iniciarSesion('frodo@comarca.me', 'frodo123')
-      dibujar(8)
-
-      expect(screen.getByText(/Nivel insuficiente. Tu nivel es 5/)).toBeTruthy()
-      expect(boton().disabled).toBe(true)
-    })
-
-    /* REGLA 2: sin stock no se vende */
-    it('avisa cuando no quedan unidades', () => {
-      iniciarSesion('gandalf@istari.me', 'gandalf123')
-      dibujar(4)
-
-      fireEvent.change(screen.getByLabelText('Cantidad'), { target: { value: '3' } })
-      fireEvent.click(boton())        // se lleva las 3 que quedaban
-      cleanup()
-
-      dibujar(4)
-      expect(screen.getByText('No quedan unidades de este objeto.')).toBeTruthy()
-      expect(boton().disabled).toBe(true)
-    })
+  it('si el producto no existe, lo dice', async () => {
+    simularApi({ 'GET /productos/999': error(404, 'Producto inexistente.') })
+    ver(999)
+    expect(await screen.findByText('Objeto no encontrado')).toBeTruthy()
   })
 
-  describe('comprar', () => {
-    it('agrega el objeto al carrito', () => {
-      iniciarSesion('aragorn@gondor.me', 'aragorn123')
-      dibujar(1)
+  it('sin sesión invita a entrar y no deja comprar', async () => {
+    simularApi({ 'GET /productos/6': porId(6) })
+    ver(6)
 
-      fireEvent.click(boton())
+    expect(await screen.findByText('inicia sesión')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Agregar al carrito' }).disabled).toBe(true)
+  })
 
-      expect(screen.getByText('Espada Dardo agregado al carrito.')).toBeTruthy()
-      expect(cantidadItemsCarrito(4)).toBe(1)
+  it('un mercader no compra', async () => {
+    conSesion(ELROND)
+    simularApi({ 'GET /productos/6': porId(6) })
+    ver(6)
+    expect(await screen.findByText('Los mercaderes no compran en la tienda, solo atienden.')).toBeTruthy()
+  })
+
+  /* Regla 3, avisada antes de pulsar */
+  it('a Frodo (nivel 5) le avisa que el Bastón pide nivel 40', async () => {
+    conSesion(FRODO)
+    simularApi({ 'GET /productos/8': porId(8) })
+    ver(8)
+
+    expect(await screen.findByText(/Nivel insuficiente. Tu nivel es 5/)).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Agregar al carrito' }).disabled).toBe(true)
+  })
+
+  it('un objeto agotado no se puede agregar', async () => {
+    conSesion(ARAGORN)
+    simularApi({ 'GET /productos/4': { ...porId(4), stock: 0 } })
+    ver(4)
+
+    expect(await screen.findByText('No quedan unidades de este objeto.')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Agregar al carrito' }).disabled).toBe(true)
+  })
+
+  /* Evento + estado: el select elige la cantidad que se manda */
+  it('agregar manda el producto y la cantidad elegida, y avisa', async () => {
+    conSesion(ARAGORN)
+    const api = simularApi({
+      'GET /productos/6': porId(6),
+      'POST /carrito/productos': venta(1001, 'ABIERTA', [[6, 3]]),
     })
+    ver(6)
 
-    /* REGLA 6: el stock baja de verdad */
-    it('descuenta el stock', () => {
-      iniciarSesion('aragorn@gondor.me', 'aragorn123')
-      dibujar(1)
+    fireEvent.change(await screen.findByLabelText('Cantidad'), { target: { value: '3' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar al carrito' }))
 
-      fireEvent.click(boton())
-      expect(stockDisponible(1)).toBe(4)   // era 5
+    expect(await screen.findByText('Lembas agregado al carrito.')).toBeTruthy()
+    expect(api.llamadas('POST /carrito/productos')).toEqual([{ productoId: 6, cantidad: 3 }])
+  })
+
+  it('después de agregar vuelve a pedir el producto: el stock es el del servidor', async () => {
+    conSesion(ARAGORN)
+    let stock = 40
+    simularApi({
+      'GET /productos/6': () => ({ ...porId(6), stock }),
+      'POST /carrito/productos': () => { stock = 39; return venta(1001, 'ABIERTA', [[6, 1]]) },
     })
+    ver(6)
 
-    it('respeta la cantidad elegida', () => {
-      iniciarSesion('aragorn@gondor.me', 'aragorn123')
-      dibujar(1)
+    fireEvent.click(await screen.findByRole('button', { name: 'Agregar al carrito' }))
 
-      fireEvent.change(screen.getByLabelText('Cantidad'), { target: { value: '3' } })
-      fireEvent.click(boton())
+    expect(await screen.findByText('39')).toBeTruthy()
+  })
 
-      expect(cantidadItemsCarrito(4)).toBe(3)
-      expect(stockDisponible(1)).toBe(2)
+  /* Lo que manda es el backend: su mensaje llega a la pantalla */
+  it('si el backend rechaza la compra, muestra su mensaje', async () => {
+    conSesion(ARAGORN)
+    simularApi({
+      'GET /productos/4': porId(4),
+      'POST /carrito/productos': error(409, 'Stock insuficiente. Disponible: 3'),
     })
+    ver(4)
 
-    /* REGLA 8: se guarda el precio del momento */
-    it('guarda el precio en el carrito', () => {
-      iniciarSesion('aragorn@gondor.me', 'aragorn123')
-      dibujar(1)
+    fireEvent.click(await screen.findByRole('button', { name: 'Agregar al carrito' }))
 
-      fireEvent.click(boton())
-      expect(totalVenta(ventaAbiertaDe(4).ventaId)).toBe(1500)
-    })
-
-    /* El carrito ES la venta ABIERTA: dos compras seguidas no
-       abren dos ventas. */
-    it('reutiliza el mismo carrito', () => {
-      iniciarSesion('aragorn@gondor.me', 'aragorn123')
-      dibujar(1)
-
-      fireEvent.click(boton())
-      const primera = ventaAbiertaDe(4).ventaId
-
-      fireEvent.click(boton())
-      expect(ventaAbiertaDe(4).ventaId).toBe(primera)
-      expect(cantidadItemsCarrito(4)).toBe(2)
-    })
+    expect(await screen.findByText('Stock insuficiente. Disponible: 3')).toBeTruthy()
   })
 })

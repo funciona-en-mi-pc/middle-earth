@@ -2,11 +2,13 @@ import Col from 'react-bootstrap/Col'
 import Container from 'react-bootstrap/Container'
 import Row from 'react-bootstrap/Row'
 
+import Cargando from '../components/Cargando.jsx'
 import CintaRegion from '../components/CintaRegion.jsx'
 import ProductoCard from '../components/ProductoCard.jsx'
 import { useAuth } from '../context/useAuth.js'
 import { listarProductos } from '../services/productoService.js'
 import { enOferta, ofertaDe } from '../utils/oferta.js'
+import { useCarga } from '../utils/useCarga.js'
 
 /* Ofertas — Anexo 1, vista "OFERTAS"
    ---------------------------------------------------------
@@ -30,7 +32,8 @@ function Ofertas() {
   const nivelJugador = usuario?.tipo === 'JUGADOR' ? usuario.nivel : undefined
 
   /* De mayor descuento a menor: lo mas rebajado primero. */
-  const productos = listarProductos({ soloActivos: true })
+  const { datos: activos, error } = useCarga(() => listarProductos({ soloActivos: true }))
+  const productos = (activos ?? [])
     .filter(enOferta)
     .sort((a, b) => ofertaDe(b) - ofertaDe(a))
 
@@ -43,13 +46,15 @@ function Ofertas() {
           <p className="eyebrow">Liquidacion</p>
           <h1>Ofertas</h1>
           <p className="lede">
-            Cuando a un mercader se le acumula la mercaderia, baja el precio. Aqui esta lo
-            que hoy sale mas barato que ayer.
+            Cuando a un mercader se le acumula la mercadería, baja el precio. Aquí está lo
+            que hoy sale más barato que ayer.
           </p>
         </header>
 
-        {productos.length === 0 ? (
-          <p className="empty-state">Hoy el mercader no rebaja nada. Vuelve manana.</p>
+        {!activos ? (
+          <Cargando error={error} />
+        ) : productos.length === 0 ? (
+          <p className="empty-state">Hoy el mercader no rebaja nada. Vuelve mañana.</p>
         ) : (
           <Row xs={1} sm={2} lg={4} className="g-4 pb-5">
             {productos.map((producto) => (

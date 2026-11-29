@@ -12,7 +12,7 @@ import { enOferta, ofertaDe, precioAntes } from './oferta.js'
 const obj = (stock, precio = 1000) => ({ stock, precio, estado: 'ACTIVO' })
 
 describe('oferta derivada del stock', () => {
-  it('stock 25 o mas se liquida al 25 por ciento', () => {
+  it('stock 25 o más se liquida al 25 por ciento', () => {
     expect(ofertaDe(obj(25))).toBe(25)
     expect(ofertaDe(obj(40))).toBe(25)    // Lembas
   })
@@ -36,7 +36,7 @@ describe('oferta derivada del stock', () => {
 
   /* REGLA 2: lo INACTIVO no se muestra en la tienda, asi que
      tampoco se liquida, por mucho stock que tenga. */
-  it('un objeto INACTIVO nunca esta en oferta', () => {
+  it('un objeto INACTIVO nunca está en oferta', () => {
     expect(ofertaDe({ stock: 40, precio: 50, estado: 'INACTIVO' })).toBe(0)
   })
 })

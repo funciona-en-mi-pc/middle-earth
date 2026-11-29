@@ -1,77 +1,55 @@
-import { cleanup, render, screen } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { cleanup, screen } from '@testing-library/react'
 
 import Categorias from './Categorias.jsx'
-import { CLAVES, guardar, leer, reiniciarDatos } from '../services/storage.js'
+import { CATEGORIAS, PRODUCTOS, simularApi, sinSesion } from '../pruebas/apiFalsa.js'
+import { dibujar } from '../pruebas/dibujar.js'
 
-/* =========================================================
-   Pruebas de Categorias.jsx — Javier, Anexo 1
-   ---------------------------------------------------------
-   La pagina no tiene estado ni eventos: es la puerta de los
-   gremios. Lo que hay que fijar es que cuente bien y que
-   enlace al catalogo ya filtrado, que es la "CATEGORIA #1"
-   del diagrama del Anexo.
-   ========================================================= */
+/* Pruebas de Categorias.jsx — los cuatro gremios.
+   Con dos peticiones (categorias y productos activos) arma la
+   cuenta y el precio minimo de cada gremio. */
 
-function dibujar() {
-  return render(
-    <MemoryRouter>
-      <Categorias />
-    </MemoryRouter>,
-  )
-}
-
-/* El enlace de un gremio, por su texto visible */
-const tarjeta = (nombre) => screen.getByRole('link', { name: new RegExp(nombre) })
-
-describe('Categorias', () => {
-  beforeEach(reiniciarDatos)
+describe('Categorías', () => {
+  beforeEach(() => sinSesion())
   afterEach(cleanup)
 
-  it('muestra los cuatro gremios de la tabla CATEGORIA', () => {
-    dibujar()
-    expect(screen.getByText('Armas')).toBeTruthy()
+  it('muestra los cuatro gremios', async () => {
+    simularApi({ 'GET /categorias': CATEGORIAS, 'GET /productos': PRODUCTOS })
+    dibujar(<Categorias />)
+
+    expect(await screen.findByText('Armas')).toBeTruthy()
     expect(screen.getByText('Armaduras')).toBeTruthy()
     expect(screen.getByText('Pociones')).toBeTruthy()
     expect(screen.getByText('Accesorios')).toBeTruthy()
   })
 
-  it('cuenta los objetos de cada gremio', () => {
-    dibujar()
-    expect(tarjeta('Armas').textContent).toContain('3 objetos')
-    expect(tarjeta('Armaduras').textContent).toContain('2 objetos')
-    expect(tarjeta('Accesorios').textContent).toContain('1 objeto')
+  it('cuenta los objetos de cada gremio y su precio más bajo', async () => {
+    simularApi({ 'GET /categorias': CATEGORIAS, 'GET /productos': PRODUCTOS })
+    dibujar(<Categorias />)
+
+    expect(await screen.findByText('3 objetos')).toBeTruthy()       // armas
+    expect(screen.getByText('Desde 1.500 oro')).toBeTruthy()        // Espada Dardo
+    expect(screen.getByText('1 objeto')).toBeTruthy()                // el Baston, en singular
   })
 
-  it('muestra el precio mas bajo de cada gremio', () => {
-    dibujar()
-    expect(tarjeta('Armas').textContent).toContain('Desde 1.500 oro')   // Espada Dardo
-    expect(tarjeta('Pociones').textContent).toContain('Desde 50 oro')   // Lembas
+  it('un gremio sin objetos activos dice "Sin existencias"', async () => {
+    simularApi({ 'GET /categorias': CATEGORIAS, 'GET /productos': PRODUCTOS.filter((p) => p.categoriaId !== 4) })
+    dibujar(<Categorias />)
+    expect(await screen.findByText('Sin existencias')).toBeTruthy()
   })
 
-  it('cada gremio enlaza al catalogo ya filtrado', () => {
-    dibujar()
-    expect(tarjeta('Armas').getAttribute('href')).toBe('/catalogo?categoria=1')
-    expect(tarjeta('Accesorios').getAttribute('href')).toBe('/catalogo?categoria=4')
+  it('cada gremio enlaza al catálogo ya filtrado', async () => {
+    simularApi({ 'GET /categorias': CATEGORIAS, 'GET /productos': PRODUCTOS })
+    dibujar(<Categorias />)
+
+    const pociones = (await screen.findByText('Pociones')).closest('a')
+    expect(pociones.getAttribute('href')).toBe('/catalogo?categoria=3')
   })
 
-  /* REGLA 2: lo INACTIVO no se vende, asi que no se cuenta */
-  it('no cuenta los productos INACTIVOS', () => {
-    const productos = leer(CLAVES.productos, [])
-    productos[2].estado = 'INACTIVO'            // Hacha Enana, de Armas
-    guardar(CLAVES.productos, productos)
+  it('pide al backend una sola vez el catálogo, no una por gremio', async () => {
+    const api = simularApi({ 'GET /categorias': CATEGORIAS, 'GET /productos': PRODUCTOS })
+    dibujar(<Categorias />)
+    await screen.findByText('3 objetos')
 
-    dibujar()
-    expect(tarjeta('Armas').textContent).toContain('2 objetos')
-  })
-
-  /* Renderizado condicional: un gremio vacio no muestra precio */
-  it('un gremio sin existencias lo dice y no muestra precio', () => {
-    const productos = leer(CLAVES.productos, []).filter((p) => p.categoriaId !== 4)
-    guardar(CLAVES.productos, productos)
-
-    dibujar()
-    expect(tarjeta('Accesorios').textContent).toContain('Sin existencias')
-    expect(tarjeta('Accesorios').textContent).not.toContain('Desde')
+    expect(api.consultas('GET /productos').length).toBe(1)
   })
 })
