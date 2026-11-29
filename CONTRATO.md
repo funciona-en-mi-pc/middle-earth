@@ -4,245 +4,178 @@ Acuerdo entre Javier y José. **Todo lo que está aquí es obligatorio**: si los
 
 **Si algo de aquí hay que cambiar, se avisa al otro antes.** No se cambia por cuenta propia.
 
+> **Etapa 3.** El repositorio ahora tiene tres carpetas: `frontend/`, `backend/` y `database/`. Los datos viven en MySQL y llegan por la API REST. Este contrato describe esa versión.
+
 ---
 
 ## 1. De dónde sale cada cosa
 
 | | Fuente |
 |---|---|
-| **Datos, entidades y reglas** | `tienda_tierra_media.sql` |
-| **Solo el estilo visual** | El mockup de la etapa 1 (colores, fuentes, navbar, fichas, cintas de región) |
-
-Lo que el mockup tenía y **no existe** en el SQL, no se usa: `rareza`, `codigo` (ARM-LEG-001), `bonos`, `razaRequerida`, `peso`, `edad`, y los roles CLIENTE y VENDEDOR del mockup.
+| **Estructura de la base** | `database/01_tablas.sql` (de ahí salen las entidades JPA) |
+| **Datos de arranque** | `database/02_datos.sql` |
+| **Reglas de negocio** | Los `@Service` de `backend/`, que replican el script Oracle de la etapa 1 |
+| **Roles** | Anexo 1 de la evaluación 3: ADMINISTRADOR, VENDEDOR, CLIENTE |
+| **Solo el estilo visual** | El mockup de la etapa 1 |
 
 ---
 
-## 2. Modelo de datos
+## 2. Modelo de datos (JSON de la API)
 
-Los nombres van en **camelCase**, porque así los devolverá Spring Boot en la etapa 3.
+Los nombres van en **camelCase**, los mismos que usaba el frontend en la etapa 2.
 
-| Entidad | Campos |
+| Recurso | Campos que devuelve la API |
 |---|---|
-| `raza` | `razaId`, `nombre` |
-| `categoria` | `categoriaId`, `nombre` |
-| `jugador` | `jugadorId`, `razaId`, `nombre`, `nivel`, `email`, `password`, `estado` |
-| `mercader` | `mercaderId`, `nombre`, `cargo`, `email`, `password`, `estado` |
-| `producto` | `productoId`, `categoriaId`, `nombre`, `precio`, `stock`, `nivelRequerido`, `estado`, `imagen` |
-| `venta` | `ventaId`, `jugadorId`, `mercaderId`, `fechaVenta`, `estado` |
-| `detalleVenta` | `detalleId`, `ventaId`, `productoId`, `cantidad`, `precioUnitario` |
-| `movimientoStock` | `movimientoId`, `productoId`, `fechaMovimiento`, `tipoMovimiento`, `cantidad`, `ventaId`, `observacion` |
-| `auditoriaProducto` | `auditoriaId`, `productoId`, `fechaCambio`, `usuarioBd`, `campoModificado`, `valorAnterior`, `valorNuevo` |
+| producto | `productoId`, `categoriaId`, `categoriaNombre`, `nombre`, `precio`, `stock`, `nivelRequerido`, `estado`, `imagen` |
+| venta | `ventaId`, `jugadorId`, `jugadorNombre`, `mercaderId`, `mercaderNombre`, `fechaVenta`, `estado`, `total`, `cantidadProductos`, `detalles[]` |
+| detalle | `detalleId`, `productoId`, `productoNombre`, `cantidad`, `precioUnitario`, `subtotal` |
+| jugador | `jugadorId`, `razaId`, `razaNombre`, `nombre`, `nivel`, `email`, `estado`, `cantidadVentas` |
+| mercader | `mercaderId`, `nombre`, `cargo`, `email`, `estado`, `cantidadVentas` |
+| movimiento | `movimientoId`, `productoId`, `productoNombre`, `fechaMovimiento`, `tipoMovimiento`, `cantidad`, `ventaId`, `observacion` |
+| auditoría | `auditoriaId`, `productoId`, `productoNombre`, `fechaCambio`, `usuarioBd`, `campoModificado`, `valorAnterior`, `valorNuevo` |
+| error | `estado`, `mensaje`, `ruta`, `fecha` |
 
 **Valores fijos:**
 
 | Campo | Valores posibles |
 |---|---|
-| `estado` de jugador, mercader y producto | `'ACTIVO'` · `'INACTIVO'` |
+| `estado` de usuario y producto | `'ACTIVO'` · `'INACTIVO'` |
 | `estado` de venta | `'ABIERTA'` · `'CONFIRMADA'` · `'ANULADA'` |
 | `tipoMovimiento` | `'ENTRADA'` · `'SALIDA'` |
-| `cargo` de mercader | `'VENDEDOR'` · `'ADMINISTRADOR'` · `'HERRERO'` |
+| `rol` en la base | `'ADMINISTRADOR'` · `'VENDEDOR'` · `'CLIENTE'` |
+| `cargo` del mercader | `'ADMINISTRADOR'` · `'VENDEDOR'` (el HERRERO de la etapa 2 ya no existe) |
 
-**Reglas de forma:** las fechas se guardan como texto ISO (`new Date().toISOString()`). Los ID son números, no texto. Los `email` se comparan en minúsculas.
-
-**Tres campos que el SQL no tiene** y hay que agregar a la base de datos en la etapa 3: `password` en `JUGADOR` y `MERCADER`, `email` en `MERCADER`, e `imagen` en `PRODUCTO`.
+Las fechas llegan en ISO 8601 UTC. **La API nunca devuelve contraseñas.**
 
 ---
 
-## 3. Cómo responden los services
+## 3. Cómo responden los services del frontend
 
-**Todas** las funciones que pueden fallar devuelven la misma forma:
+Todos son **asíncronos**: devuelven una promesa. Las páginas los usan con `await`, o dentro del hook `useCarga`.
+
+**Las que pueden fallar** devuelven la misma forma que en la etapa 2:
 
 ```js
 { ok: true,  ...datos }              // salió bien
-{ ok: false, error: 'mensaje' }      // falló, con el mensaje listo para mostrar
+{ ok: false, error: 'mensaje' }      // falló; el mensaje lo escribe el backend
 ```
 
-Las que solo consultan devuelven el dato directo: un arreglo, un objeto o `null`.
+**Las que solo consultan** devuelven el dato directo, y si falla **lanzan** el error, que `useCarga` muestra con `<Cargando error={...} />`.
 
-Los mensajes de error son los mismos del SQL, para poder defenderlos en la presentación: "Stock insuficiente. Disponible: 3", "Nivel insuficiente...", "Jugador inexistente o inactivo".
+**Nadie llama a `fetch` directamente:** todo pasa por `services/http.js`.
 
-### `services/storage.js` — Javier, ya hecho
+### `services/http.js` — Javier
 ```js
-CLAVES                                  // nombres de los cajones de localStorage
-leer(clave, porDefecto)
-guardar(clave, valor)
-siguienteId(lista, campo, desde = 1)    // lo que en Oracle hace una secuencia
-siguienteIdVenta(ventas)                // empieza en 1001, como SEQ_VENTA
-sembrarDatos()
-reiniciarDatos()
+pedir(ruta, { metodo, cuerpo })   // { ok, datos } | { ok: false, estado, error }. Nunca lanza
+consultar(ruta)                   // el dato, o lanza
+consultarUno(ruta)                // el dato, o null si es 404
+conFiltros(ruta, filtros)         // arma ?a=1&b=2 saltándose lo vacío
+EVENTO_SESION_VENCIDA             // se lanza cuando el servidor responde 401
 ```
 
-### `services/authService.js` — Javier, tarea #9
+### `services/authService.js` — Javier
 ```js
-iniciarSesion(email, password)  // { ok, usuario } | { ok: false, error }
+iniciarSesion(email, password)    // { ok, usuario } | { ok: false, error }. Guarda { token, usuario }
+renovarSesion()                   // token nuevo y usuario fresco
 cerrarSesion()
-usuarioActivo()                 // el usuario o null
-esMercader()
-esAdministrador()
+sesionGuardada()                  // { token, usuario } | null
 ```
-El **usuario con la sesión abierta** siempre tiene esta forma, y es lo que José recibe desde `AuthContext`:
+El **usuario con sesión** sigue teniendo esta forma, la que José recibe desde `useAuth()`:
 ```js
-{ id, nombre, email, tipo: 'JUGADOR' | 'MERCADER', nivel, cargo }
+{ id, nombre, email, tipo: 'JUGADOR' | 'MERCADER', cargo, nivel, razaId, razaNombre }
 ```
-`nivel` solo viene si es jugador; `cargo` solo si es mercader.
 
-### Contexto de sesión — Javier, tarea #9
+### `services/jugadorService.js` y `mercaderService.js` — Javier
+```js
+listarRazas()  listarJugadores()  crearJugador(datos)  actualizarJugador(id, cambios)  eliminarJugador(id)  inactivarJugador(id)
+listarMercaderes()  crearMercader(datos)  actualizarMercader(id, cambios)  eliminarMercader(id)  inactivarMercader(id)
+CARGOS = ['ADMINISTRADOR', 'VENDEDOR']
+```
 
-Son **tres archivos**, porque la regla de lint `react-refresh/only-export-components` no deja que un archivo con componentes exporte además otras cosas:
+### `services/auditoriaService.js` — Javier
+```js
+listarAuditoria({ productoId, campo })
+CAMPOS_AUDITADOS = ['precio', 'estado']
+```
+El registro lo hace el **backend** al editar un producto; el frontend solo consulta.
 
-| Archivo | Qué tiene |
+### `services/productoService.js` — José
+```js
+listarCategorias()  listarProductos({ categoriaId, soloActivos, nivelMaximo })  obtenerProducto(id)  productosDestacados(n)
+crearProducto(datos)  actualizarProducto(id, cambios)  eliminarProducto(id)  inactivarProducto(id)
+rutaImagen(producto)  estaAgotado(producto)  STOCK_CRITICO = 5
+```
+
+### `services/inventarioService.js` — José
+```js
+listarMovimientos({ productoId, tipo })
+reponerStock(productoId, cantidad)
+```
+Descontar y devolver stock ya no se hace desde el frontend: el backend lo hace dentro de la transacción de la venta.
+
+### `services/ventaService.js` — José
+```js
+miCarrito()                         // la venta ABIERTA o null
+cantidadItemsCarrito()              // lo usa la Navbar
+agregarAlCarrito(productoId, cantidad)
+confirmarCarrito()
+vaciarCarrito()
+misPedidos()                        // lo usan Mis pedidos y Perfil (Javier)
+obtenerVenta(ventaId)               // null si no existe o es de otro jugador
+listarVentas({ estado })            // panel
+anularVenta(ventaId)                // panel, solo ADMINISTRADOR
+EVENTO_CARRITO                      // se lanza al agregar, vaciar o pagar
+```
+**Ninguna función del carrito recibe el id del jugador:** el backend lo saca del token.
+
+---
+
+## 4. Rutas y permisos
+
+| Ruta | Página | Quién entra | Dueño |
+|---|---|---|---|
+| `/`, `/catalogo`, `/categorias`, `/ofertas`, `/productos/:id` | Tienda | Todos | ⚔️ José |
+| `/login`, `/registro` | Cuenta | Todos | 🧙 Javier |
+| `/perfil` | Perfil | Con sesión | 🧙 Javier |
+| `/carrito`, `/checkout`, `/compra-exitosa/:id`, `/compra-fallida` | Compra | CLIENTE | ⚔️ José / 🧙 Javier |
+| `/mis-pedidos` | Mis pedidos | CLIENTE | 🧙 Javier |
+| `/admin`, `/admin/productos`, `/admin/pedidos` | Panel | ADMINISTRADOR, VENDEDOR | ⚔️ José |
+| `/admin/movimientos` | Panel | ADMINISTRADOR | ⚔️ José |
+| `/admin/auditoria`, `/admin/jugadores`, `/admin/mercaderes` | Panel | ADMINISTRADOR | 🧙 Javier |
+
+El VENDEDOR **no ve** en el menú lo que no puede usar (Anexo 1). Las rutas se protegen con `RutaProtegida`, y la API con `@PreAuthorize`.
+
+---
+
+## 5. El backend: quién es dueño de qué
+
+| Paquete / archivo | Dueño |
 |---|---|
-| `context/AuthContext.js` | El contexto (la caja donde viaja la sesión) |
-| `context/AuthProvider.jsx` | El proveedor, que la llena. Envuelve la app en `main.jsx` |
-| `context/useAuth.js` | El atajo para leerla |
+| `security/` (JWT, filtro, SecurityConfig), `AuthService`, `AuthController` | 🧙 Javier |
+| `JugadorService`, `MercaderService`, `AuditoriaService` y sus controladores | 🧙 Javier |
+| `ProductoService`, `InventarioService`, `VentaService` y sus controladores | ⚔️ José |
+| `entity/`, `repository/`, `dto/`, `exception/`, `application.yml` | Compartidos |
+| `database/*.sql`, `docker-compose.yml` | Compartidos |
 
-```js
-import { useAuth } from '../context/useAuth.js'
-
-const { usuario, login, logout } = useAuth()
-```
-`usuario` es `null` si nadie entró. **José usa esto** para saber el nivel del jugador en el catálogo y en el carrito. Nadie lee `localStorage` directamente desde una página.
-
-### `services/jugadorService.js` — Javier, tarea #17
-```js
-listarJugadores()
-obtenerJugador(id)
-buscarPorEmail(email)
-crearJugador(datos)             // nivel 1 y estado ACTIVO
-actualizarJugador(id, cambios)
-eliminarJugador(id)             // con ventas: no borra, avisa de dejarlo INACTIVO
-listarRazas()
-```
-
-### `services/mercaderService.js` — Javier, tarea #44
-```js
-listarMercaderes()
-obtenerMercader(id)
-crearMercader(datos)
-actualizarMercader(id, cambios)
-eliminarMercader(id)
-```
-
-### `services/auditoriaService.js` — Javier, tarea #43
-```js
-registrarCambio(productoId, campo, valorAnterior, valorNuevo)
-listarAuditoria()
-```
-José la llama desde el CRUD de productos al cambiar precio o estado.
-
-### `services/productoService.js` — José, tarea #14
-```js
-listarProductos({ categoriaId, soloActivos } = {})
-obtenerProducto(id)
-listarCategorias()
-productosDestacados(n)
-crearProducto(datos)            // nace con stock 0
-actualizarProducto(id, cambios) // precio, nivelRequerido y estado; NUNCA el stock
-eliminarProducto(id)
-```
-
-### `services/inventarioService.js` — José, tareas #22 y #42
-```js
-stockDisponible(productoId)
-descontarStock(productoId, cantidad, ventaId)   // SALIDA
-devolverStock(productoId, cantidad, ventaId)    // ENTRADA
-reponerStock(productoId, cantidad)              // ENTRADA, ventaId null
-listarMovimientos({ productoId, tipo } = {})
-```
-
-### `services/ventaService.js` — José, tarea #22
-```js
-crearVenta(jugadorId)
-agregarProducto(ventaId, productoId, cantidad)
-confirmarVenta(ventaId)
-anularVenta(ventaId)
-ventaAbiertaDe(jugadorId)
-ventasDeJugador(jugadorId)      // lo usa Mis pedidos (Javier)
-listarVentas({ estado } = {})
-totalVenta(ventaId)
-cantidadProductos(ventaId)
-cantidadItemsCarrito(jugadorId) // lo usa la Navbar (Javier)
-```
-
-### `utils/formatos.js` — José, tarea #14
-```js
-formatearOro(precio)   // 1500  -> "1.500 oro"
-formatearFecha(iso)    // ISO   -> "05/10/2026"
-```
-
-### `utils/validaciones.js` — Javier, tareas #8 y #18
-Funciones puras: reciben un valor y devuelven `''` si está bien, o el mensaje de error.
-```js
-validarEmail(valor)        // obligatorio, formato, máx. 120
-validarPassword(valor)     // obligatoria, 4 a 10
-validarNombre(valor)       // obligatorio, máx. 100
-sinErrores(errores)        // true si todos los mensajes están vacíos
-validarConfirmacion(valor, original)
-validarNivel(valor)        // entero mayor que 0
-validarPrecio(valor)       // mayor que 0
-validarStock(valor)        // entero, 0 o más
-```
+**Archivos compartidos:** se tocan avisando al otro. En el frontend siguen siendo `App.jsx`, `main.jsx`, `Navbar.jsx`, `Footer.jsx`, los layouts, `context/` y `styles.css`.
 
 ---
 
-## 4. Rutas
+## 6. Componentes y hooks compartidos
 
-| Ruta | Página | Dueño |
+| Pieza | Dueño | Cómo se usa |
 |---|---|---|
-| `/` | Inicio | ⚔️ José |
-| `/catalogo` | Catálogo | ⚔️ José |
-| `/productos/:id` | Detalle de producto | ⚔️ José |
-| `/carrito` | Carrito | ⚔️ José |
-| `/login` | Login | 🧙 Javier |
-| `/registro` | Registro | 🧙 Javier |
-| `/perfil` | Perfil | 🧙 Javier |
-| `/mis-pedidos` | Mis pedidos | 🧙 Javier |
-| `/admin` | Tablero | ⚔️ José |
-| `/admin/productos` | Productos | ⚔️ José |
-| `/admin/movimientos` | Movimientos de stock | ⚔️ José |
-| `/admin/auditoria` | Auditoría | 🧙 Javier |
-| `/admin/jugadores` | Jugadores | 🧙 Javier |
-| `/admin/mercaderes` | Mercaderes | 🧙 Javier |
-| `/admin/pedidos` | Pedidos | ⚔️ José |
-| `*` | No encontrado | 🧙 Javier |
-
----
-
-## 5. Archivos compartidos
-
-**Solo se tocan en las reuniones de hito, o avisando al otro.**
-
-| Archivo | Dueño |
-|---|---|
-| `src/App.jsx` | Nadie: ya tiene todas las rutas, no hace falta tocarlo |
-| `src/main.jsx` | Javier |
-| `src/components/Navbar.jsx` | Javier |
-| `src/context/` | Javier |
-| `src/components/Footer.jsx` | Javier |
-| `src/layouts/TiendaLayout.jsx` | Javier |
-| `src/layouts/AdminLayout.jsx` | Javier |
-| `src/styles/styles.css` | Los dos: cada uno agrega al final, en su propia sección con comentario |
-| `package.json` | Los dos, pero avisando siempre |
-
-**Caso concreto:** el contador del carrito va en la Navbar, que es de Javier. José **no toca la Navbar**: expone `ventaService.cantidadItemsCarrito(jugadorId)` y Javier la conecta.
-
----
-
-## 6. Componentes compartidos
-
-| Componente | Dueño | Cómo se usa |
-|---|---|---|
-| `CintaRegion` | Javier | `<CintaRegion region="erebor" nombre="Erebor" subtitulo="..." />`. Pone el color de acento de la página |
-| `ProductoCard` | José (tarea #15) | `<ProductoCard producto={producto} />` |
-| `RutaProtegida` | Javier (tarea #27) | `<RutaProtegida tipo="MERCADER">` |
+| `useCarga` | Javier | `const { datos, cargando, error, recargar } = useCarga(() => listarProductos(), [filtro])` |
+| `Cargando` | Javier | `{!datos && <Cargando error={error} />}` |
+| `CintaRegion` | Javier | `<CintaRegion region="erebor" nombre="Erebor" subtitulo="..." />` |
+| `ProductoCard` | José | `<ProductoCard producto={producto} nivelJugador={nivel} />` |
+| `RutaProtegida` | Javier | `<RutaProtegida tipo="MERCADER" cargo="ADMINISTRADOR" />` |
 
 **Regiones disponibles:** `rivendel`, `erebor`, `comarca`, `minas-tirith`, `lothlorien`, `rohan`, `moria`, `bree`, `orthanc`.
 
 ---
 
 ## 7. Clases de CSS que ya existen
-
-No hace falta inventar estilos: `styles.css` ya trae estas clases del mockup.
 
 | Para | Clases |
 |---|---|
@@ -258,67 +191,53 @@ No hace falta inventar estilos: `styles.css` ya trae estas clases del mockup.
 
 ---
 
-## 8. Reglas de negocio del SQL y dónde se cumplen
+## 8. Reglas de negocio y dónde se cumplen
 
-| # | Regla | Dónde |
+| # | Regla | Dónde (backend) |
 |---|---|---|
-| 1 | Solo venden y compran jugadores y mercaderes ACTIVOS | `ventaService.crearVenta` |
-| 2 | El producto debe estar ACTIVO y con stock suficiente | `inventarioService.descontarStock` |
-| 3 | El jugador solo compra productos de su nivel o menor | `ventaService.agregarProducto` |
-| 4 | La venta nace ABIERTA; luego se CONFIRMA o se ANULA | `ventaService` |
-| 5 | No se confirma una venta sin productos | `ventaService.confirmarVenta` |
-| 6 | Al vender, el stock baja y queda una SALIDA | `inventarioService.descontarStock` |
-| 7 | Al anular, el stock vuelve y queda una ENTRADA | `inventarioService.devolverStock` |
-| 8 | El precio se copia al detalle al momento de vender | `ventaService.agregarProducto` |
-| 9 | No se elimina lo que tiene ventas: se deja INACTIVO | `jugadorService`, `productoService`, `mercaderService` |
-| 10 | Todo cambio de precio o estado queda auditado | `auditoriaService.registrarCambio` |
+| 1 | Solo participan usuarios ACTIVOS | `AuthService`, `VentaService`, `JwtAuthenticationFilter` |
+| 2 | Producto ACTIVO y con stock suficiente | `InventarioService.descontar` |
+| 3 | El jugador solo compra lo de su nivel o menor | `VentaService.agregarAlCarrito` |
+| 4 | La venta nace ABIERTA; luego se CONFIRMA o se ANULA | `VentaService` |
+| 5 | No se confirma una venta sin productos | `VentaService.confirmarCarrito` |
+| 6 | Al vender, el stock baja y queda una SALIDA | `InventarioService.descontar` |
+| 7 | Al anular, el stock vuelve y queda una ENTRADA | `InventarioService.devolver` |
+| 8 | El precio se copia al detalle | `VentaService.agregarAlCarrito` |
+| 9 | Lo que tiene historial no se borra: se deja INACTIVO | `ProductoService`, `JugadorService`, `MercaderService` |
+| 10 | Todo cambio de precio o estado queda auditado | `AuditoriaService` (lo llama `ProductoService.actualizar`) |
 
-**Dos reglas de diseño:** el stock **solo** cambia desde `inventarioService` (por eso `actualizarProducto` no lo toca), y un producto nuevo nace con stock 0 y lo recibe con `reponerStock`, para que todo quede en el historial.
+El stock **solo** cambia en `InventarioService`, y un producto nuevo nace con stock 0.
 
 ---
 
 ## 9. Usuarios de prueba
 
-**Jugadores** (entran a la tienda):
-
-| Nombre | Correo | Contraseña | Nivel |
+| Nombre | Correo | Contraseña | Rol |
 |---|---|---|---|
-| Aragorn | `aragorn@gondor.me` | `aragorn123` | 25 |
-| Frodo Bolson | `frodo@comarca.me` | `frodo123` | 5 |
-| Legolas | `legolas@bosqueverde.me` | `legolas123` | 20 |
-| Gimli | `gimli@erebor.me` | `gimli123` | 18 |
-| Gandalf | `gandalf@istari.me` | `gandalf123` | 50 |
-| Boromir | `boromir@gondor.me` | `boromir123` | 22, **INACTIVO** |
-
-**Mercaderes** (entran al panel):
-
-| Nombre | Correo | Contraseña | Cargo |
-|---|---|---|---|
+| Aragorn | `aragorn@gondor.me` | `aragorn123` | CLIENTE, nivel 25 |
+| Frodo Bolson | `frodo@comarca.me` | `frodo123` | CLIENTE, nivel 5 |
+| Legolas | `legolas@bosqueverde.me` | `legolas123` | CLIENTE, nivel 20 |
+| Gimli | `gimli@erebor.me` | `gimli123` | CLIENTE, nivel 18 |
+| Gandalf | `gandalf@istari.me` | `gandalf123` | CLIENTE, nivel 50 |
+| Boromir | `boromir@gondor.me` | `boromir123` | CLIENTE, **INACTIVO** |
 | Elrond | `elrond@rivendel.me` | `elrond123` | ADMINISTRADOR |
 | Cebadilla Mantecona | `cebadilla@pony.me` | `cebadilla1` | VENDEDOR |
-| Grimbold Martillo | `grimbold@erebor.me` | `grimbold1` | HERRERO |
-| Grima | `grima@isengard.me` | `grima123` | **INACTIVO** |
-
-Boromir y Grima existen para probar los errores de "inactivo".
+| Grimbold Martillo | `grimbold@erebor.me` | `grimbold1` | VENDEDOR |
+| Grima | `grima@isengard.me` | `grima123` | VENDEDOR, **INACTIVO** |
 
 ---
 
 ## 10. Convenciones de trabajo
 
-**Ramas:** cada uno hace commit solo en la suya, `dev-javier` o `dev-jose`. A `main` se llega únicamente en las reuniones de hito.
+**Ramas:** cada uno hace commit solo en la suya, `dev-javier` o `dev-jose`. A `main` se llega por pull request en las reuniones de hito.
 
-**Mensajes de commit:**
+**Mensajes de commit:** `feat:`, `fix:`, `chore:`, `test:`, `docs:`, `style:`, `refactor:`.
 
-| Prefijo | Para qué |
+**Antes de hacer commit:**
+
+| Dónde | Comando |
 |---|---|
-| `feat:` | Algo nuevo: una página, un componente, un service |
-| `fix:` | Arreglar un error |
-| `chore:` | Configuración, dependencias, estructura |
-| `test:` | Pruebas unitarias y cobertura |
-| `docs:` | README y documentación |
-| `style:` | Solo CSS o formato |
-| `refactor:` | Reordenar sin cambiar el comportamiento |
+| `frontend/` | `npm run lint` y `npm test` sin errores |
+| `backend/` | `./mvnw test` sin errores |
 
-**No instalar librerías nuevas sin avisar.** Las aprobadas son: `react`, `react-dom`, `react-bootstrap`, `bootstrap`, `react-router-dom`, más las de pruebas que agregue la tarea #12.
-
-**Antes de hacer commit:** `npm run lint` tiene que pasar sin errores.
+**No instalar librerías nuevas sin avisar.**

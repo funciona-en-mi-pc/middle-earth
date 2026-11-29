@@ -1,0 +1,74 @@
+# =========================================================
+# MIDDLE-EARTH: THE LOST AGE — los tres contenedores
+# ---------------------------------------------------------
+#   database ... MySQL 8 con las tablas y los datos del reino
+#   backend .... Spring Boot: la API REST en el puerto 8080
+#   frontend ... React compilado, servido por Nginx en el 80
+#
+# COMO SE USA
+#   docker compose up --build     levanta todo
+#   docker compose down           lo apaga (los datos se guardan)
+#   docker compose down -v        lo apaga Y borra la base de datos:
+#                                 la proxima vez se vuelve a sembrar
+#
+# QUE ABRIR
+#   http://localhost:8081                   la tienda
+#   http://localhost:8080/swagger-ui.html   la documentacion de la API
+#
+# Dentro de Docker los contenedores se llaman por su nombre:
+# el backend busca la base en "database", no en "localhost".
+# =========================================================
+services:
+
+  database:
+    image: mysql:8.0
+    container_name: middle-earth-database
+    environment:
+      MYSQL_DATABASE: tierra_media
+      MYSQL_USER: tienda
+      MYSQL_PASSWORD: tienda123
+      MYSQL_ROOT_PASSWORD: raiz123
+    # utf8mb4 para que los scripts y los datos usen la misma codificacion
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    volumes:
+      # Los .sql de database/ se ejecutan en orden alfabetico, solo
+      # la PRIMERA vez (cuando el volumen de datos esta vacio).
+      - ./database:/docker-entrypoint-initdb.d:ro
+      - datos-mysql:/var/lib/mysql
+    ports:
+      - "3307:3306"   # 3307 afuera, por si ya tienes un MySQL en el 3306
+    healthcheck:
+      # El backend espera a que esta consulta responda. Va por TCP
+      # (-h 127.0.0.1) y con el usuario de la app: asi solo pasa cuando
+      # los scripts de arranque ya terminaron.
+      test: ["CMD-SHELL", "mysql -h 127.0.0.1 -utienda -ptienda123 -e 'SELECT 1 FROM PRODUCTO LIMIT 1' tierra_media"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  backend:
+    build: ./backend
+    container_name: middle-earth-backend
+    environment:
+      DB_HOST: database
+      DB_PORT: 3306
+      DB_NAME: tierra_media
+      DB_USER: tienda
+      DB_PASSWORD: tienda123
+      JWT_SECRET: LaComunidadDelAnilloGuardaEstaClaveSecreta2026!
+    depends_on:
+      database:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+
+  frontend:
+    build: ./frontend
+    container_name: middle-earth-frontend
+    depends_on:
+      - backend
+    ports:
+      - "8081:80"
+
+volumes:
+  datos-mysql:
