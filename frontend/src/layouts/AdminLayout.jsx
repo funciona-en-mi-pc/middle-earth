@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Button from 'react-bootstrap/Button'
 import Offcanvas from 'react-bootstrap/Offcanvas'
 import { Link, NavLink, Outlet } from 'react-router-dom'
@@ -6,6 +6,7 @@ import { Link, NavLink, Outlet } from 'react-router-dom'
 import Sello from '../components/Sello.jsx'
 import { useAuth, useSalir } from '../context/useAuth.js'
 import { useArribaAlNavegar } from '../utils/useArribaAlNavegar.js'
+import { useEtiquetasDeTabla } from '../utils/useEtiquetasDeTabla.js'
 import { useTituloDeRuta } from '../utils/useTituloDeRuta.js'
 
 /* =========================================================
@@ -23,8 +24,15 @@ import { useTituloDeRuta } from '../utils/useTituloDeRuta.js'
      Personas ..... JUGADOR, MERCADER
      Ventas ....... VENTA
 
-   PENDIENTE (tarea #27): solo los mercaderes deben poder
-   entrar aqui. Hoy entra cualquiera que escriba /admin.
+   QUE VE CADA CARGO (Anexo 1, etapa 3)
+     ADMINISTRADOR ... todo el menu
+     VENDEDOR ........ solo Tablero, Productos y Pedidos
+   Los enlaces marcados soloAdmin no se dibujan para el
+   vendedor: "los demas accesos no deben aparecer". Si igual
+   escribe la direccion a mano, RutaProtegida lo para en
+   App.jsx, y si llama a la API, el backend responde 403.
+   Tres capas: el menu esconde, la ruta bloquea y el servidor
+   decide.
    ========================================================= */
 
 /* Iconos de linea en una rejilla de 24, dibujados a mano. El
@@ -54,18 +62,18 @@ function Icono({ nombre }) {
    El titulo de la pagina sigue diciendo "Movimientos de stock". */
 const ENLACES = [
   {
-    grupo: 'Catalogo',
+    grupo: 'Catálogo',
     items: [
       { to: '/admin/productos', texto: 'Productos', icono: 'productos' },
-      { to: '/admin/movimientos', texto: 'Movimientos', icono: 'movimientos' },
-      { to: '/admin/auditoria', texto: 'Auditoria', icono: 'auditoria' },
+      { to: '/admin/movimientos', texto: 'Movimientos', icono: 'movimientos', soloAdmin: true },
+      { to: '/admin/auditoria', texto: 'Auditoría', icono: 'auditoria', soloAdmin: true },
     ],
   },
   {
     grupo: 'Personas',
     items: [
-      { to: '/admin/jugadores', texto: 'Jugadores', icono: 'jugadores' },
-      { to: '/admin/mercaderes', texto: 'Mercaderes', icono: 'mercaderes' },
+      { to: '/admin/jugadores', texto: 'Jugadores', icono: 'jugadores', soloAdmin: true },
+      { to: '/admin/mercaderes', texto: 'Mercaderes', icono: 'mercaderes', soloAdmin: true },
     ],
   },
   {
@@ -79,6 +87,16 @@ const ENLACES = [
 function Menu({ onNavegar }) {
   const { usuario } = useAuth()
   const salir = useSalir()
+  const esAdministrador = usuario?.cargo === 'ADMINISTRADOR'
+
+  /* Se quitan los enlaces que el cargo no puede usar, y los
+     grupos que quedan vacios (Personas, para el vendedor). */
+  const visibles = ENLACES
+    .map(({ grupo, items }) => ({
+      grupo,
+      items: items.filter((item) => esAdministrador || !item.soloAdmin),
+    }))
+    .filter(({ items }) => items.length > 0)
 
   return (
     <>
@@ -86,7 +104,7 @@ function Menu({ onNavegar }) {
         <Icono nombre="tablero" />Tablero
       </NavLink>
 
-      {ENLACES.map(({ grupo, items }) => (
+      {visibles.map(({ grupo, items }) => (
         <div key={grupo}>
           <p className="rail-group">{grupo}</p>
           {items.map(({ to, texto, icono }) => (
@@ -111,7 +129,7 @@ function Menu({ onNavegar }) {
           <Icono nombre="tienda" />Volver a la tienda
         </Link>
         <button type="button" className="navitem" onClick={salir}>
-          <Icono nombre="salir" />Cerrar sesion
+          <Icono nombre="salir" />Cerrar sesión
         </button>
       </div>
     </>
@@ -119,6 +137,10 @@ function Menu({ onNavegar }) {
 }
 
 function AdminLayout() {
+  // En el celular las tablas se ven como tarjetas (ver el hook)
+  const principal = useRef(null)
+  useEtiquetasDeTabla(principal)
+
   useTituloDeRuta()
   useArribaAlNavegar()
 
@@ -136,7 +158,7 @@ function AdminLayout() {
     <div className="rail-brand">
       <Sello className="rail-logo" tamano={34} />
       <p className="rail-mark">Middle Earth</p>
-      <h1>Administracion</h1>
+      <p className="rail-titulo">Administración</p>
       <p className="sub">El consejo del reino</p>
     </div>
   )
@@ -158,19 +180,19 @@ function AdminLayout() {
           <Button variant="linea" size="sm" onClick={() => setCajonAbierto(true)}>
             Menu
           </Button>
-          <span className="rail-mark">Administracion</span>
+          <span className="rail-mark">Administración</span>
         </div>
 
         <Offcanvas show={cajonAbierto} onHide={cerrarCajon}>
           <Offcanvas.Header closeButton closeVariant="white">
-            <Offcanvas.Title className="rail-mark">Administracion</Offcanvas.Title>
+            <Offcanvas.Title className="rail-mark">Administración</Offcanvas.Title>
           </Offcanvas.Header>
           <Offcanvas.Body className="rail">
             <Menu onNavegar={cerrarCajon} />
           </Offcanvas.Body>
         </Offcanvas>
 
-        <main className="admin-main">
+        <main className="admin-main" ref={principal}>
           <Outlet />
         </main>
       </div>

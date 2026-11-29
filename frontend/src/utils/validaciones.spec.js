@@ -44,14 +44,14 @@ describe('validarEmail', () => {
   })
 
   it('rechaza lo que no tiene forma de correo', () => {
-    const mensaje = 'Escribe un correo valido, por ejemplo aragorn@gondor.me'
+    const mensaje = 'Escribe un correo válido, por ejemplo aragorn@gondor.me'
     expect(validarEmail('aragorn.me')).toBe(mensaje)       // sin arroba
     expect(validarEmail('@gondor.me')).toBe(mensaje)       // sin nada delante
     expect(validarEmail('aragorn@gondor')).toBe(mensaje)   // sin punto
     expect(validarEmail('ara gorn@gondor.me')).toBe(mensaje) // con espacio
   })
 
-  it('respeta el largo maximo de la columna del SQL', () => {
+  it('respeta el largo máximo de la columna del SQL', () => {
     const justo = 'a'.repeat(EMAIL_MAX - 5) + '@a.me'      // exactamente 120
     const pasado = 'a'.repeat(EMAIL_MAX - 4) + '@a.me'     // 121
 
@@ -67,19 +67,19 @@ describe('validarEmail', () => {
 
 
 describe('validarPassword', () => {
-  it('acepta una contrasena del largo correcto', () => {
+  it('acepta una contraseña del largo correcto', () => {
     expect(validarPassword('aragorn123')).toBe('')
     expect(validarPassword('1234')).toBe('')           // el minimo justo
     expect(validarPassword('1234567890')).toBe('')     // el maximo justo
   })
 
-  it('exige la contrasena', () => {
-    expect(validarPassword('')).toBe('La contrasena es obligatoria.')
+  it('exige la contraseña', () => {
+    expect(validarPassword('')).toBe('La contraseña es obligatoria.')
   })
 
   it('rechaza las muy cortas y las muy largas', () => {
-    expect(validarPassword('abc')).toBe(`La contrasena debe tener al menos ${PASSWORD_MIN} caracteres.`)
-    expect(validarPassword('12345678901')).toBe(`La contrasena no puede superar los ${PASSWORD_MAX} caracteres.`)
+    expect(validarPassword('abc')).toBe(`La contraseña debe tener al menos ${PASSWORD_MIN} caracteres.`)
+    expect(validarPassword('12345678901')).toBe(`La contraseña no puede superar los ${PASSWORD_MAX} caracteres.`)
   })
 
   it('cuenta los espacios como caracteres', () => {
@@ -97,23 +97,23 @@ describe('validarNombre', () => {
     expect(validarNombre('   ')).toBe('El nombre es obligatorio.')
   })
 
-  it('rechaza mas de 100 caracteres', () => {
+  it('rechaza más de 100 caracteres', () => {
     expect(validarNombre('a'.repeat(101))).toBe('El nombre no puede superar los 100 caracteres.')
   })
 })
 
 
 describe('validarConfirmacion', () => {
-  it('acepta dos contrasenas iguales', () => {
+  it('acepta dos contraseñas iguales', () => {
     expect(validarConfirmacion('aragorn123', 'aragorn123')).toBe('')
   })
 
-  it('exige repetir la contrasena', () => {
-    expect(validarConfirmacion('', 'aragorn123')).toBe('Confirma la contrasena.')
+  it('exige repetir la contraseña', () => {
+    expect(validarConfirmacion('', 'aragorn123')).toBe('Confirma la contraseña.')
   })
 
   it('avisa cuando no coinciden', () => {
-    expect(validarConfirmacion('aragorn123', 'aragorn124')).toBe('Las contrasenas no coinciden.')
+    expect(validarConfirmacion('aragorn123', 'aragorn124')).toBe('Las contraseñas no coinciden.')
   })
 })
 
@@ -131,9 +131,9 @@ describe('validarNivel', () => {
     expect(validarNivel(-3)).toBe('El nivel debe ser mayor que cero.')
   })
 
-  it('rechaza los decimales y lo que no es numero', () => {
-    expect(validarNivel(2.5)).toBe('El nivel debe ser un numero entero.')
-    expect(validarNivel('alto')).toBe('El nivel debe ser un numero.')
+  it('rechaza los decimales y lo que no es número', () => {
+    expect(validarNivel(2.5)).toBe('El nivel debe ser un número entero.')
+    expect(validarNivel('alto')).toBe('El nivel debe ser un número.')
   })
 })
 
@@ -161,39 +161,39 @@ describe('validarStock', () => {
 
   it('rechaza los negativos y los decimales', () => {
     expect(validarStock(-1)).toBe('El stock no puede ser negativo.')
-    expect(validarStock(2.5)).toBe('El stock debe ser un numero entero.')
+    expect(validarStock(2.5)).toBe('El stock debe ser un número entero.')
   })
 })
 
 
 describe('sinErrores', () => {
-  it('es true cuando todos los mensajes estan vacios', () => {
+  it('es true cuando todos los mensajes están vacíos', () => {
     expect(sinErrores({ email: '', password: '' })).toBe(true)
   })
 
   it('es false si queda aunque sea un mensaje', () => {
-    expect(sinErrores({ email: '', password: 'La contrasena es obligatoria.' })).toBe(false)
+    expect(sinErrores({ email: '', password: 'La contraseña es obligatoria.' })).toBe(false)
   })
 })
 
 
 describe('validarDireccion', () => {
-  it('acepta una direccion normal', () => {
-    expect(validarDireccion('Bolson Cerrado 1, Hobbiton')).toBe('')
+  it('acepta una dirección normal', () => {
+    expect(validarDireccion('Bolsón Cerrado 1, Hobbiton')).toBe('')
   })
 
   it('la exige', () => {
-    expect(validarDireccion('')).toBe('La direccion de entrega es obligatoria.')
-    expect(validarDireccion('   ')).toBe('La direccion de entrega es obligatoria.')
-    expect(validarDireccion(null)).toBe('La direccion de entrega es obligatoria.')
+    expect(validarDireccion('')).toBe('La dirección de entrega es obligatoria.')
+    expect(validarDireccion('   ')).toBe('La dirección de entrega es obligatoria.')
+    expect(validarDireccion(null)).toBe('La dirección de entrega es obligatoria.')
   })
 
-  it('rechaza una direccion demasiado corta', () => {
-    expect(validarDireccion('ahi')).toBe('Escribe una direccion mas completa.')
+  it('rechaza una dirección demasiado corta', () => {
+    expect(validarDireccion('ahi')).toBe('Escribe una dirección más completa.')
   })
 
-  it('rechaza una direccion demasiado larga', () => {
+  it('rechaza una dirección demasiado larga', () => {
     expect(validarDireccion('a'.repeat(DIRECCION_MAX + 1)))
-      .toBe(`La direccion no puede superar los ${DIRECCION_MAX} caracteres.`)
+      .toBe(`La dirección no puede superar los ${DIRECCION_MAX} caracteres.`)
   })
 })

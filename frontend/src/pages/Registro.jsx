@@ -2,11 +2,13 @@ import { useState } from 'react'
 import Alert from 'react-bootstrap/Alert'
 import Button from 'react-bootstrap/Button'
 import Form from 'react-bootstrap/Form'
-import { Link, Navigate, useNavigate } from 'react-router-dom'
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 
 import CintaRegion from '../components/CintaRegion.jsx'
 import { useAuth } from '../context/useAuth.js'
 import { crearJugador, listarRazas } from '../services/jugadorService.js'
+import { imagenRaza, lemaRaza } from '../utils/razas.js'
+import { useCarga } from '../utils/useCarga.js'
 import {
   validarConfirmacion,
   validarEmail,
@@ -45,9 +47,15 @@ const VACIO = { nombre: '', email: '', razaId: '', password: '', password2: '' }
 function Registro() {
   const { usuario } = useAuth()
   const navigate = useNavigate()
-  const razas = listarRazas()
+  /* Las razas vienen de la tabla RAZA, por la API. Mientras
+     llegan, la lista queda vacia y el campo sigue usable. */
+  const { datos: razas } = useCarga(() => listarRazas())
 
-  const [campos, setCampos] = useState(VACIO)
+  /* /registro?raza=3 llega desde las cartas del Inicio: la
+     raza ya viene elegida. Solo se aceptan numeros. */
+  const [parametros] = useSearchParams()
+  const razaDeLaUrl = /^\d+$/.test(parametros.get('raza') ?? '') ? parametros.get('raza') : ''
+  const [campos, setCampos] = useState({ ...VACIO, razaId: razaDeLaUrl })
   const [errores, setErrores] = useState(VACIO)
   const [alerta, setAlerta] = useState(null)
 
@@ -71,7 +79,7 @@ function Registro() {
     setErrores((previos) => ({ ...previos, [name]: REGLAS[name](value, campos) }))
   }
 
-  const alEnviar = (evento) => {
+  const alEnviar = async (evento) => {
     evento.preventDefault()
 
     /* Pasa todos los campos por su regla de una sola vez. */
@@ -86,7 +94,7 @@ function Registro() {
       return
     }
 
-    const intento = crearJugador({
+    const intento = await crearJugador({
       nombre: campos.nombre,
       email: campos.email,
       razaId: campos.razaId,
@@ -109,7 +117,7 @@ function Registro() {
     <>
       <CintaRegion region="bree" nombre="Bree" subtitulo="El Poney Pisador" />
 
-      <div className="form-wrap">
+      <div className="form-wrap wide">
 
         <div className="form-logo">
           <div className="sigil-big" aria-hidden="true"></div>
@@ -119,7 +127,7 @@ function Registro() {
 
         <div className="form-card">
           <h1>Crear cuenta</h1>
-          <p className="lede">Tu heroe empieza en el nivel 1. El resto se gana.</p>
+          <p className="lede">Tu héroe empieza en el nivel 1. El resto se gana.</p>
 
           {alerta && <Alert variant={alerta.tipo}>{alerta.texto}</Alert>}
 
@@ -158,26 +166,33 @@ function Registro() {
 
             {/* Las razas salen de la tabla RAZA, no de una lista
                 escrita a mano: si manana se agrega una, aparece
-                sola. */}
-            <Form.Group className="field" controlId="razaId">
-              <Form.Label>Raza <span className="req">*</span></Form.Label>
-              <Form.Select
-                name="razaId"
-                value={campos.razaId}
-                onChange={alEscribir}
-                onBlur={alSalirDelCampo}
-                isInvalid={errores.razaId !== ''}
-              >
-                <option value="">Elige tu linaje</option>
-                {razas.map((raza) => (
-                  <option key={raza.razaId} value={raza.razaId}>{raza.nombre}</option>
+                sola. Se eligen como en un juego: una carta con
+                retrato por raza. Por dentro son radios normales,
+                asi el teclado y el lector de pantalla funcionan. */}
+            <fieldset className="field razas">
+              <legend className="form-label">Raza <span className="req">*</span></legend>
+              <div className="razas-grilla">
+                {(razas ?? []).map((raza) => (
+                  <label key={raza.razaId} className="raza-carta">
+                    <input
+                      type="radio"
+                      name="razaId"
+                      value={raza.razaId}
+                      checked={campos.razaId === String(raza.razaId)}
+                      onChange={alEscribir}
+                      onBlur={alSalirDelCampo}
+                    />
+                    <img src={imagenRaza(raza.razaId)} alt="" />
+                    <span className="raza-nombre">{raza.nombre}</span>
+                  </label>
                 ))}
-              </Form.Select>
-              <Form.Control.Feedback type="invalid">{errores.razaId}</Form.Control.Feedback>
-            </Form.Group>
+              </div>
+              {campos.razaId && <p className="raza-lema">{lemaRaza(Number(campos.razaId))}</p>}
+              {errores.razaId && <p className="raza-error">{errores.razaId}</p>}
+            </fieldset>
 
             <Form.Group className="field" controlId="password">
-              <Form.Label>Contrasena <span className="req">*</span></Form.Label>
+              <Form.Label>Contraseña <span className="req">*</span></Form.Label>
               <Form.Control
                 type="password"
                 name="password"
@@ -193,7 +208,7 @@ function Registro() {
             </Form.Group>
 
             <Form.Group className="field" controlId="password2">
-              <Form.Label>Repite la contrasena <span className="req">*</span></Form.Label>
+              <Form.Label>Repite la contraseña <span className="req">*</span></Form.Label>
               <Form.Control
                 type="password"
                 name="password2"
@@ -207,7 +222,7 @@ function Registro() {
               <Form.Control.Feedback type="invalid">{errores.password2}</Form.Control.Feedback>
             </Form.Group>
 
-            <Button type="submit" className="btn-oro w-100">Crear mi heroe</Button>
+            <Button type="submit" className="btn-oro w-100">Crear mi héroe</Button>
           </Form>
 
           <p className="form-foot">

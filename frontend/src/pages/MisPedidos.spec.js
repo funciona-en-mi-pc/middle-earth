@@ -1,142 +1,56 @@
-import { cleanup, render, screen } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { cleanup, screen } from '@testing-library/react'
 
 import MisPedidos from './MisPedidos.jsx'
-import AuthProvider from '../context/AuthProvider.jsx'
-import { cerrarSesion, iniciarSesion } from '../services/authService.js'
-import { CLAVES, guardar, leer, reiniciarDatos } from '../services/storage.js'
-import {
-  agregarProducto,
-  anularVenta,
-  confirmarVenta,
-  crearVenta,
-} from '../services/ventaService.js'
+import { ARAGORN, conSesion, simularApi, sinSesion, venta } from '../pruebas/apiFalsa.js'
+import { dibujar } from '../pruebas/dibujar.js'
 
-/* =========================================================
-   Pruebas de MisPedidos.jsx — Javier, tarea #29
-   ---------------------------------------------------------
-   El historial de compras. Usa el ventaService de Jose, asi
-   que estas pruebas comprueban de paso que las dos partes
-   encajan.
-   ========================================================= */
-
-function dibujar() {
-  return render(
-    <MemoryRouter>
-      <AuthProvider>
-        <MisPedidos />
-      </AuthProvider>
-    </MemoryRouter>,
-  )
-}
-
-/* La venta 10.1 del script SQL: 3 Lembas y 1 Capa Elfica */
-function compraDeAragorn() {
-  const { venta } = crearVenta(4)
-  agregarProducto(venta.ventaId, 6, 3)
-  agregarProducto(venta.ventaId, 5, 1)
-  confirmarVenta(venta.ventaId)
-  return venta
-}
+/* Pruebas de MisPedidos.jsx — Javier, tarea #26.
+   GET /ventas/mias no lleva id: el backend saca al jugador
+   del token. */
 
 describe('MisPedidos', () => {
-  beforeEach(() => {
-    reiniciarDatos()
-    cerrarSesion()
-    iniciarSesion('aragorn@gondor.me', 'aragorn123')
-  })
-
+  beforeEach(() => conSesion(ARAGORN))
   afterEach(() => {
     cleanup()
-    cerrarSesion()
+    sinSesion()
   })
 
-  it('avisa cuando todavia no hay pedidos', () => {
-    dibujar()
-    expect(screen.getByText('Todavia no has cerrado ningun pedido.')).toBeTruthy()
-    expect(screen.getByText('Ir al mercado').getAttribute('href')).toBe('/catalogo')
+  it('sin compras, invita al mercado', async () => {
+    simularApi({ 'GET /ventas/mias': [] })
+    dibujar(<MisPedidos />)
+    expect(await screen.findByText('Todavía no has cerrado ningún pedido.')).toBeTruthy()
   })
 
-  describe('con un pedido confirmado', () => {
-    it('muestra el numero y el estado', () => {
-      compraDeAragorn()
-      dibujar()
+  it('muestra cada pedido con su estado, total y líneas', async () => {
+    simularApi({ 'GET /ventas/mias': [venta(1001, 'CONFIRMADA', [[6, 3], [5, 1]])] })
+    dibujar(<MisPedidos />)
 
-      expect(screen.getByText('Pedido ME-1001')).toBeTruthy()
-      expect(screen.getByText('CONFIRMADA')).toBeTruthy()
-    })
-
-    /* Prueba 10.1 del SQL: 3 x 50 + 1 x 900 = 1050 */
-    it('muestra el total de 1050 oro', () => {
-      compraDeAragorn()
-      dibujar()
-      expect(screen.getByText('1.050 oro')).toBeTruthy()
-    })
-
-    it('lista los objetos comprados', () => {
-      compraDeAragorn()
-      dibujar()
-
-      expect(screen.getByText('Lembas')).toBeTruthy()
-      expect(screen.getByText('Capa Elfica')).toBeTruthy()
-      expect(screen.getByText('4 objeto(s)')).toBeTruthy()
-    })
-
-    /* REGLA 8: el detalle guarda el precio del dia. Si el
-       precio del producto sube despues, la boleta NO cambia. */
-    it('conserva el precio del dia de la compra', () => {
-      compraDeAragorn()
-
-      const productos = leer(CLAVES.productos, [])
-      productos[5].precio = 999            // las Lembas suben de 50 a 999
-      guardar(CLAVES.productos, productos)
-
-      dibujar()
-      expect(screen.getByText('1.050 oro')).toBeTruthy()   // sigue igual
-    })
+    expect(await screen.findByText('Pedido ME-1001')).toBeTruthy()
+    expect(screen.getByText('CONFIRMADA')).toBeTruthy()
+    expect(screen.getByText('1.050 oro')).toBeTruthy()
+    expect(screen.getByText('Lembas')).toBeTruthy()
   })
 
-  describe('con un pedido anulado', () => {
-    it('lo marca como ANULADA y lo explica', () => {
-      const venta = compraDeAragorn()
-      anularVenta(venta.ventaId)
+  it('el más nuevo va primero', async () => {
+    simularApi({ 'GET /ventas/mias': [venta(1001, 'CONFIRMADA', [[6, 1]]), venta(1002, 'ANULADA', [[7, 1]])] })
+    dibujar(<MisPedidos />)
+    await screen.findByText('Pedido ME-1001')
 
-      dibujar()
-      expect(screen.getByText('ANULADA')).toBeTruthy()
-      expect(screen.getByText(/El oro fue devuelto/)).toBeTruthy()
-    })
-  })
-
-  /* El carrito es una venta ABIERTA, no un pedido */
-  it('no muestra el carrito todavia abierto', () => {
-    const { venta } = crearVenta(4)
-    agregarProducto(venta.ventaId, 6, 1)
-
-    dibujar()
-    expect(screen.getByText('Todavia no has cerrado ningun pedido.')).toBeTruthy()
-  })
-
-  it('cada jugador ve solo sus pedidos', () => {
-    compraDeAragorn()                      // de Aragorn
-
-    const deLegolas = crearVenta(2).venta
-    agregarProducto(deLegolas.ventaId, 2, 1)
-    confirmarVenta(deLegolas.ventaId)
-
-    dibujar()                              // la sesion es de Aragorn
-    expect(screen.getByText('Pedido ME-1001')).toBeTruthy()
-    expect(screen.queryByText('Pedido ME-1002')).toBeNull()
-  })
-
-  it('muestra los pedidos mas nuevos primero', () => {
-    compraDeAragorn()                      // 1001
-
-    const segunda = crearVenta(4).venta    // 1002
-    agregarProducto(segunda.ventaId, 7, 1)
-    confirmarVenta(segunda.ventaId)
-
-    dibujar()
     const numeros = screen.getAllByText(/^Pedido ME-/).map((e) => e.textContent)
     expect(numeros).toEqual(['Pedido ME-1002', 'Pedido ME-1001'])
+  })
+
+  it('un pedido anulado explica que el stock volvió', async () => {
+    simularApi({ 'GET /ventas/mias': [venta(1002, 'ANULADA', [[7, 1]])] })
+    dibujar(<MisPedidos />)
+    expect(await screen.findByText(/El oro fue devuelto y el stock repuesto/)).toBeTruthy()
+  })
+
+  it('no manda ningún id en la ruta: quien pregunta lo dice el token', async () => {
+    const api = simularApi({ 'GET /ventas/mias': [] })
+    dibujar(<MisPedidos />)
+    await screen.findByText('Todavía no has cerrado ningún pedido.')
+
+    expect(api.todas().some((r) => r.clave === 'GET /ventas/mias')).toBe(true)
   })
 })

@@ -6,10 +6,10 @@ import CintaRegion from '../components/CintaRegion.jsx'
 function NoEncontrado() {
   return (
     <>
-      <CintaRegion region="moria" nombre="Moria" subtitulo="Aqui no hay nada" />
+      <CintaRegion region="moria" nombre="Moria" subtitulo="Aquí no hay nada" />
       <div className="container-xxl px-3 px-lg-4">
         <header className="page-head">
-          <h1>Pagina no encontrada</h1>
+          <h1>Página no encontrada</h1>
           <p className="lede">La ruta que buscas no existe en el reino.</p>
         </header>
       </div>

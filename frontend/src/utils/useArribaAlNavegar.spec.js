@@ -37,7 +37,7 @@ describe('useArribaAlNavegar', () => {
   beforeEach(() => spyOn(window, 'scrollTo'))
   afterEach(cleanup)
 
-  it('sube al pasar a una pagina nueva', async () => {
+  it('sube al pasar a una página nueva', async () => {
     dibujar()
     fireEvent.click(screen.getByText('ir'))
 

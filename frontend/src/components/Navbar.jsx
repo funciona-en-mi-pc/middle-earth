@@ -2,11 +2,14 @@ import Container from 'react-bootstrap/Container'
 import Nav from 'react-bootstrap/Nav'
 import NavbarBs from 'react-bootstrap/Navbar'
 import NavDropdown from 'react-bootstrap/NavDropdown'
-import { Link, NavLink } from 'react-router-dom'
+import { useEffect } from 'react'
+import { Link, NavLink, useLocation } from 'react-router-dom'
 
 import Sello from './Sello.jsx'
 import { useAuth, useSalir } from '../context/useAuth.js'
-import { cantidadItemsCarrito } from '../services/ventaService.js'
+import { EVENTO_CARRITO, cantidadItemsCarrito } from '../services/ventaService.js'
+import { imagenRaza } from '../utils/razas.js'
+import { useCarga } from '../utils/useCarga.js'
 
 /* =========================================================
    Navbar — la navegacion de la tienda
@@ -30,8 +33,13 @@ import { cantidadItemsCarrito } from '../services/ventaService.js'
    carrito es la venta ABIERTA del jugador, asi que el numero
    es la suma de las unidades de su detalle.
 
-   Se lee en cada dibujado: al entrar, al salir y al volver de
-   comprar, la navbar se redibuja y el numero ya viene bien.
+   COMO SE MANTIENE AL DIA (etapa 3)
+   El numero ahora viene del backend, asi que ya no basta con
+   leerlo en cada dibujado. Se vuelve a pedir en tres momentos:
+     - al entrar o salir de la sesion (cambia el usuario)
+     - al cambiar de pagina
+     - cuando ventaService avisa con el evento carrito-cambio,
+       que lanza al agregar, vaciar o pagar
 
    Lee la sesion con useAuth, nunca de localStorage. Por eso
    la navbar se actualiza sola al entrar o salir, sin recargar.
@@ -45,7 +53,21 @@ function Navbar() {
   const { usuario } = useAuth()
   const salir = useSalir()
 
-  const enCarrito = usuario?.tipo === 'JUGADOR' ? cantidadItemsCarrito(usuario.id) : 0
+  const { pathname } = useLocation()
+  const esJugador = usuario?.tipo === 'JUGADOR'
+
+  const { datos, recargar } = useCarga(
+    () => (esJugador ? cantidadItemsCarrito() : Promise.resolve(0)),
+    [usuario?.id, esJugador, pathname],
+  )
+  /* Si la peticion falla, el contador queda en 0: no vale la
+     pena romper la barra por un numero. */
+  const enCarrito = esJugador ? (datos ?? 0) : 0
+
+  useEffect(() => {
+    window.addEventListener(EVENTO_CARRITO, recargar)
+    return () => window.removeEventListener(EVENTO_CARRITO, recargar)
+  }, [recargar])
 
   return (
     <NavbarBs expand="xl" className="site-nav sticky-top">
@@ -62,7 +84,7 @@ function Navbar() {
           <Nav className="mx-xl-auto">
             <Nav.Link as={NavLink} to="/" end>Inicio</Nav.Link>
             <Nav.Link as={NavLink} to="/catalogo">Mercado</Nav.Link>
-            <Nav.Link as={NavLink} to="/categorias">Categorias</Nav.Link>
+            <Nav.Link as={NavLink} to="/categorias">Categorías</Nav.Link>
             <Nav.Link as={NavLink} to="/ofertas">Ofertas</Nav.Link>
           </Nav>
 
@@ -70,7 +92,7 @@ function Navbar() {
 
             {!usuario && (
               <>
-                <NavLink className="nav-sesion" to="/login">Iniciar sesion</NavLink>
+                <NavLink className="nav-sesion" to="/login">Iniciar sesión</NavLink>
                 <Link className="btn btn-linea btn-sm" to="/registro">Crear cuenta</Link>
               </>
             )}
@@ -85,8 +107,12 @@ function Navbar() {
                 align="end"
                 title={
                   <span className="nav-usuario">
+                    {/* El jugador entra con el retrato de su raza; el
+                        mercader, que no tiene raza, con su inicial. */}
                     <span className="nav-usuario-marca" aria-hidden="true">
-                      <span>{usuario.nombre.charAt(0).toUpperCase()}</span>
+                      {usuario.razaId
+                        ? <img src={imagenRaza(usuario.razaId)} alt="" />
+                        : <span>{usuario.nombre.charAt(0).toUpperCase()}</span>}
                     </span>
                     {usuario.nombre}
                     <small>
@@ -104,7 +130,7 @@ function Navbar() {
                   : <NavDropdown.Item as={NavLink} to="/mis-pedidos">Mis pedidos</NavDropdown.Item>}
                 <NavDropdown.Item as={NavLink} to="/perfil">Perfil</NavDropdown.Item>
                 <NavDropdown.Divider />
-                <NavDropdown.Item as="button" onClick={salir}>Cerrar sesion</NavDropdown.Item>
+                <NavDropdown.Item as="button" onClick={salir}>Cerrar sesión</NavDropdown.Item>
               </NavDropdown>
             )}
 

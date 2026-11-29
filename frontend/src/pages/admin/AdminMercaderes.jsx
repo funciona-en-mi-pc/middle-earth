@@ -6,6 +6,7 @@ import Form from 'react-bootstrap/Form'
 import Modal from 'react-bootstrap/Modal'
 import Table from 'react-bootstrap/Table'
 
+import Cargando from '../../components/Cargando.jsx'
 import ConfirmarBorrado from '../../components/ConfirmarBorrado.jsx'
 import { useAuth } from '../../context/useAuth.js'
 import {
@@ -14,23 +15,23 @@ import {
   crearMercader,
   eliminarMercader,
   listarMercaderes,
-  ventasDeMercader,
 } from '../../services/mercaderService.js'
+import { useCarga } from '../../utils/useCarga.js'
 import { validarEmail, validarNombre, validarPassword } from '../../utils/validaciones.js'
 
 /* Panel · Mercaderes — DUENO: Javier · tarea #44
    ---------------------------------------------------------
    El CRUD de la tabla MERCADER: quien atiende la tienda.
 
-   DOS COLUMNAS QUE EL SQL NO TIENE
-   MERCADER no tiene `email` ni `password`, pero el login las
-   necesita. Se agregaron en el frontend y quedan anotadas
-   como cambio pendiente de la base de datos para la etapa 3.
+   EN LA ETAPA 3 UN MERCADER ES UN USUARIO
+   Desde la base MySQL, jugadores y mercaderes viven en la
+   tabla USUARIO, y el cargo del mercader ES su rol:
 
-   LOS TRES CARGOS
-     ADMINISTRADOR ... manda en todo el panel
-     HERRERO ......... repone stock, que es su oficio
-     VENDEDOR ........ atiende ventas, pero solo mira el panel
+   LOS DOS CARGOS (Anexo 1)
+     ADMINISTRADOR ... acceso total al panel
+     VENDEDOR ........ solo ve productos y pedidos
+   El HERRERO de la etapa 2 paso a VENDEDOR: el Anexo define
+   solo tres roles, y el tercero es el CLIENTE.
 
    DOS PROTECCIONES
      REGLA 9: quien atendio ventas no se borra, se deja
@@ -52,7 +53,8 @@ function AdminMercaderes() {
   const [campos, setCampos] = useState(VACIO)
   const [errores, setErrores] = useState(VACIO)
 
-  const mercaderes = listarMercaderes()
+  /* Cada mercader llega con cantidadVentas ya calculado. */
+  const { datos: mercaderes, error, recargar } = useCarga(() => listarMercaderes())
 
   const abrirNuevo = () => {
     setCampos(VACIO)
@@ -77,7 +79,7 @@ function AdminMercaderes() {
     setCampos((previos) => ({ ...previos, [name]: value }))
   }
 
-  const guardar = (evento) => {
+  const guardar = async (evento) => {
     evento.preventDefault()
     const esNuevo = editando === 'nuevo'
 
@@ -92,8 +94,8 @@ function AdminMercaderes() {
     if (Object.values(revision).some((m) => m !== '')) return
 
     const intento = esNuevo
-      ? crearMercader(campos)
-      : actualizarMercader(editando.mercaderId, campos)
+      ? await crearMercader(campos)
+      : await actualizarMercader(editando.mercaderId, campos)
 
     if (!intento.ok) {
       setAlerta({ tipo: 'danger', texto: intento.error })
@@ -107,27 +109,30 @@ function AdminMercaderes() {
         : `${intento.mercader.nombre} actualizado.`,
     })
     setEditando(null)
+    recargar()
   }
 
   /* Borrar es en dos pasos: primero se pregunta, y solo
      despues se borra. Ver ConfirmarBorrado. */
-  const borrar = () => {
+  const borrar = async () => {
     const mercader = aBorrar
     setABorrar(null)
 
-    const intento = eliminarMercader(mercader.mercaderId)
+    const intento = await eliminarMercader(mercader.mercaderId)
     setAlerta(intento.ok
       ? { tipo: 'success', texto: `${mercader.nombre} eliminado.` }
       : { tipo: 'danger', texto: intento.error })
+    recargar()
   }
 
-  const cambiarEstado = (mercader) => {
+  const cambiarEstado = async (mercader) => {
     const nuevo = mercader.estado === 'ACTIVO' ? 'INACTIVO' : 'ACTIVO'
-    const intento = actualizarMercader(mercader.mercaderId, { estado: nuevo })
+    const intento = await actualizarMercader(mercader.mercaderId, { estado: nuevo })
 
     setAlerta(intento.ok
-      ? { tipo: 'success', texto: `${mercader.nombre} ahora esta ${nuevo}.` }
+      ? { tipo: 'success', texto: `${mercader.nombre} ahora está ${nuevo}.` }
       : { tipo: 'danger', texto: intento.error })
+    recargar()
   }
 
   return (
@@ -136,7 +141,7 @@ function AdminMercaderes() {
         <div>
           <h1>Mercaderes</h1>
           <p className="lede">
-            El personal de la tienda. Quien atendio ventas no se borra: se deja INACTIVO.
+            El personal de la tienda. Quien atendió ventas no se borra: se deja INACTIVO.
           </p>
         </div>
         {puedeTocar && (
@@ -146,11 +151,7 @@ function AdminMercaderes() {
 
       {alerta && <Alert variant={alerta.tipo}>{alerta.texto}</Alert>}
 
-      {!puedeTocar && (
-        <Alert variant="danger">
-          Solo un ADMINISTRADOR puede crear, editar o eliminar. Tu cargo es {usuario.cargo}.
-        </Alert>
-      )}
+      {!mercaderes && <Cargando error={error} />}
 
       <div className="table-card">
         <Table responsive hover className="mb-0">
@@ -166,13 +167,13 @@ function AdminMercaderes() {
             </tr>
           </thead>
           <tbody>
-            {mercaderes.map((mercader) => (
+            {(mercaderes ?? []).map((mercader) => (
               <tr key={mercader.mercaderId}>
                 <td className="num">{mercader.mercaderId}</td>
                 <td>{mercader.nombre}</td>
                 <td>{mercader.email}</td>
                 <td>{mercader.cargo}</td>
-                <td className="num">{ventasDeMercader(mercader.mercaderId).length}</td>
+                <td className="num">{mercader.cantidadVentas}</td>
                 <td>
                   <Badge className={mercader.estado === 'ACTIVO' ? 'ok' : 'alerta'}>
                     {mercader.estado}
@@ -248,14 +249,14 @@ function AdminMercaderes() {
 
             <Form.Group className="field" controlId="password">
               <Form.Label>
-                Contrasena {editando === 'nuevo' && <span className="req">*</span>}
+                Contraseña {editando === 'nuevo' && <span className="req">*</span>}
               </Form.Label>
               <Form.Control
                 type="password" name="password" value={campos.password} onChange={alEscribir}
                 isInvalid={errores.password !== ''} maxLength={10}
               />
               {editando !== 'nuevo' && (
-                <Form.Text>Dejala vacia para no cambiarla.</Form.Text>
+                <Form.Text>Déjala vacía para no cambiarla.</Form.Text>
               )}
               <Form.Control.Feedback type="invalid">{errores.password}</Form.Control.Feedback>
             </Form.Group>

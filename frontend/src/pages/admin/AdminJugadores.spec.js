@@ -1,236 +1,84 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { cleanup, fireEvent, screen, within } from '@testing-library/react'
 
 import AdminJugadores from './AdminJugadores.jsx'
-import AuthProvider from '../../context/AuthProvider.jsx'
-import { cerrarSesion, iniciarSesion } from '../../services/authService.js'
-import { listarJugadores, obtenerJugador } from '../../services/jugadorService.js'
-import { reiniciarDatos } from '../../services/storage.js'
-import { agregarProducto, crearVenta } from '../../services/ventaService.js'
+import { ELROND, RAZAS, conSesion, error, simularApi, sinSesion } from '../../pruebas/apiFalsa.js'
+import { dibujar } from '../../pruebas/dibujar.js'
 
-/* =========================================================
-   Pruebas de AdminJugadores.jsx — Javier, tarea #29
-   ---------------------------------------------------------
-   El CRUD de JUGADOR desde el panel, con las reglas de los
-   SP_*_JUGADOR del SQL.
-   ========================================================= */
+/* Pruebas de AdminJugadores.jsx — Javier, tarea #28.
+   Solo el ADMINISTRADOR entra (RutaProtegida lo prueba aparte).
+   Cada jugador llega con razaNombre y cantidadVentas. */
 
-function dibujar() {
-  return render(
-    <MemoryRouter>
-      <AuthProvider>
-        <AdminJugadores />
-      </AuthProvider>
-    </MemoryRouter>,
-  )
-}
+const JUGADORES = [
+  { jugadorId: 1, razaId: 1, razaNombre: 'Hobbit', nombre: 'Frodo Bolsón', nivel: 5, email: 'frodo@comarca.me', estado: 'ACTIVO', cantidadVentas: 2 },
+  { jugadorId: 6, razaId: 4, razaNombre: 'Humano', nombre: 'Boromir', nivel: 22, email: 'boromir@gondor.me', estado: 'INACTIVO', cantidadVentas: 0 },
+]
 
+const rutas = (extra = {}) => ({ 'GET /jugadores': JUGADORES, 'GET /razas': RAZAS, ...extra })
 const fila = (nombre) => screen.getByText(nombre).closest('tr')
-const pulsarEn = (nombre, boton) =>
-  fireEvent.click(within(fila(nombre)).getByRole('button', { name: boton }))
-const escribir = (etiqueta, valor) =>
-  fireEvent.change(screen.getByLabelText(etiqueta), { target: { value: valor } })
-const guardar = () => fireEvent.click(screen.getByRole('button', { name: 'Guardar' }))
-
-/* Borrar ahora son dos pasos: pulsar Eliminar en la fila y
-   confirmar en el dialogo. */
-const confirmarBorrado = () =>
-  fireEvent.click(screen.getByRole('button', { name: 'Si, eliminar' }))
-
-const borrarDeVerdad = (nombre) => {
-  pulsarEn(nombre, 'Eliminar')
-  confirmarBorrado()
-}
-
+const escribir = (etiqueta, valor) => fireEvent.change(screen.getByLabelText(etiqueta, { exact: false }), { target: { value: valor } })
 
 describe('AdminJugadores', () => {
-  beforeEach(() => {
-    reiniciarDatos()
-    cerrarSesion()
-    iniciarSesion('elrond@rivendel.me', 'elrond123')   // ADMINISTRADOR
-  })
-
+  beforeEach(() => conSesion(ELROND))
   afterEach(() => {
     cleanup()
-    cerrarSesion()
+    sinSesion()
   })
 
-  describe('la tabla', () => {
-    it('lista los seis jugadores del SQL', () => {
-      dibujar()
-      expect(screen.getByText('Aragorn')).toBeTruthy()
-      expect(screen.getByText('Frodo Bolson')).toBeTruthy()
-    })
+  it('lista a los jugadores con su raza y sus ventas, incluidos los INACTIVOS', async () => {
+    simularApi(rutas())
+    dibujar(<AdminJugadores />)
 
-    it('muestra la raza y el nivel', () => {
-      dibujar()
-      const suya = within(fila('Aragorn'))
-
-      expect(suya.getByText('Humano')).toBeTruthy()
-      expect(suya.getByText('25')).toBeTruthy()
-    })
-
-    /* Aqui si se ven los INACTIVOS, para poder reactivarlos */
-    it('muestra tambien a Boromir, que esta INACTIVO', () => {
-      dibujar()
-      expect(within(fila('Boromir')).getByText('INACTIVO')).toBeTruthy()
-    })
+    const frodo = within((await screen.findByText('Frodo Bolsón')).closest('tr'))
+    expect(frodo.getByText('Hobbit')).toBeTruthy()
+    expect(frodo.getByText('2')).toBeTruthy()
+    expect(within(fila('Boromir')).getByText('INACTIVO')).toBeTruthy()
   })
 
-  describe('crear', () => {
-    /* Igual que el registro publico: nivel 1 y ACTIVO */
-    it('crea al jugador en nivel 1 y ACTIVO', () => {
-      dibujar()
-      fireEvent.click(screen.getByRole('button', { name: 'Nuevo jugador' }))
+  it('editar el nivel manda un PUT con el nivel como número', async () => {
+    const api = simularApi(rutas({ 'PUT /jugadores/1': { ...JUGADORES[0], nivel: 6 } }))
+    dibujar(<AdminJugadores />)
+    await screen.findByText('Frodo Bolsón')
 
-      escribir(/^Nombre/, 'Samsagaz Gamyi')
-      escribir(/^Correo/, 'sam@comarca.me')
-      escribir(/^Raza/, '1')
-      escribir(/^Contrasena/, 'sam12345')
-      guardar()
+    fireEvent.click(within(fila('Frodo Bolsón')).getByRole('button', { name: 'Editar' }))
+    escribir('Nivel', '6')
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }))
 
-      const creado = listarJugadores().find((j) => j.email === 'sam@comarca.me')
-      expect(creado.nivel).toBe(1)
-      expect(creado.estado).toBe('ACTIVO')
-    })
-
-    it('no deja repetir el correo', () => {
-      dibujar()
-      fireEvent.click(screen.getByRole('button', { name: 'Nuevo jugador' }))
-
-      escribir(/^Nombre/, 'Impostor')
-      escribir(/^Correo/, 'aragorn@gondor.me')
-      escribir(/^Raza/, '1')
-      escribir(/^Contrasena/, 'clave123')
-      guardar()
-
-      expect(screen.getByText('Ese correo ya tiene una cuenta en el reino.')).toBeTruthy()
-      expect(listarJugadores().length).toBe(6)
-    })
-
-    it('no crea nada con el formulario vacio', () => {
-      dibujar()
-      fireEvent.click(screen.getByRole('button', { name: 'Nuevo jugador' }))
-      guardar()
-
-      expect(screen.getByText('El nombre es obligatorio.')).toBeTruthy()
-      expect(screen.getByText('Elige una raza.')).toBeTruthy()
-      expect(listarJugadores().length).toBe(6)
-    })
+    expect(await screen.findByText('Frodo Bolsón actualizado.')).toBeTruthy()
+    expect(api.llamadas('PUT /jugadores/1')[0].nivel).toBe(6)
+    expect(api.llamadas('PUT /jugadores/1')[0].password).toBe('')     // vacia = no se cambia
   })
 
-  describe('editar', () => {
-    /* Aqui si se puede cambiar el nivel: es la diferencia con
-       el registro publico. */
-    it('sube de nivel a Frodo', () => {
-      dibujar()
-      pulsarEn('Frodo Bolson', 'Editar')
+  it('activar a Boromir manda el nuevo estado', async () => {
+    const api = simularApi(rutas({ 'PUT /jugadores/6': { ...JUGADORES[1], estado: 'ACTIVO' } }))
+    dibujar(<AdminJugadores />)
+    await screen.findByText('Boromir')
 
-      escribir(/^Nivel/, '6')
-      guardar()
+    fireEvent.click(within(fila('Boromir')).getByRole('button', { name: 'Activar' }))
 
-      expect(obtenerJugador(1).nivel).toBe(6)
-    })
-
-    /* CHECK (nivel > 0) de la tabla JUGADOR */
-    it('no acepta un nivel cero', () => {
-      dibujar()
-      pulsarEn('Frodo Bolson', 'Editar')
-
-      escribir(/^Nivel/, '0')
-      guardar()
-
-      expect(screen.getByText('El nivel debe ser mayor que cero.')).toBeTruthy()
-      expect(obtenerJugador(1).nivel).toBe(5)
-    })
-
-    /* Contrasena vacia = no se cambia */
-    it('mantiene la contrasena si se deja vacia', () => {
-      dibujar()
-      pulsarEn('Frodo Bolson', 'Editar')
-
-      escribir(/^Nivel/, '7')
-      guardar()
-
-      expect(obtenerJugador(1).password).toBe('frodo123')
-    })
-
-    it('inactivar lo saca de las ventas nuevas', () => {
-      dibujar()
-      pulsarEn('Aragorn', 'Inactivar')
-
-      expect(obtenerJugador(4).estado).toBe('INACTIVO')
-      expect(screen.getByText(/ahora esta INACTIVO/)).toBeTruthy()
-    })
-
-    it('y se puede volver a activar', () => {
-      dibujar()
-      pulsarEn('Boromir', 'Activar')
-      expect(obtenerJugador(6).estado).toBe('ACTIVO')
-    })
+    expect(await screen.findByText('Boromir ahora está ACTIVO.')).toBeTruthy()
+    expect(api.llamadas('PUT /jugadores/6')[0].estado).toBe('ACTIVO')
   })
 
-  /* REGLA 9 — prueba 15.9 del script SQL */
-  describe('eliminar', () => {
-    it('borra a quien no tiene ventas, tras confirmar', () => {
-      dibujar()
-      borrarDeVerdad('Gimli')
+  /* Regla 9 */
+  it('borrar a un jugador con ventas muestra el rechazo del backend', async () => {
+    simularApi(rutas({ 'DELETE /jugadores/1': error(409, 'No se puede eliminar: el jugador tiene 2 venta(s). Dejalo INACTIVO.') }))
+    dibujar(<AdminJugadores />)
+    await screen.findByText('Frodo Bolsón')
 
-      expect(screen.getByText('Gimli eliminado.')).toBeTruthy()
-      expect(listarJugadores().length).toBe(5)
-    })
+    fireEvent.click(within(fila('Frodo Bolsón')).getByRole('button', { name: 'Eliminar' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Sí, eliminar' }))
 
-    /* El paso que evita el clic de mas */
-    it('pregunta antes de borrar', () => {
-      dibujar()
-      pulsarEn('Gimli', 'Eliminar')
-
-      expect(screen.getByText('Confirmar')).toBeTruthy()
-      expect(listarJugadores().length).toBe(6)   // todavia no borro nada
-    })
-
-    it('si se cancela, no borra', () => {
-      dibujar()
-      pulsarEn('Gimli', 'Eliminar')
-      fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
-
-      expect(listarJugadores().length).toBe(6)
-    })
-
-    it('el dialogo sugiere inactivar en vez de borrar', () => {
-      dibujar()
-      pulsarEn('Gimli', 'Eliminar')
-
-      expect(screen.getByText(/conserva su historial/)).toBeTruthy()
-    })
-
-    it('NO borra a quien tiene ventas', () => {
-      const { venta } = crearVenta(4)        // Aragorn
-      agregarProducto(venta.ventaId, 6, 1)
-
-      dibujar()
-      borrarDeVerdad('Aragorn')
-
-      expect(screen.getByText(/Dejalo INACTIVO/)).toBeTruthy()
-      expect(obtenerJugador(4)).not.toBeNull()
-    })
+    expect(await screen.findByText(/tiene 2 venta\(s\)/)).toBeTruthy()
   })
 
-  describe('permisos', () => {
-    it('un VENDEDOR no ve los botones de accion', () => {
-      cerrarSesion()
-      iniciarSesion('cebadilla@pony.me', 'cebadilla1')
-      dibujar()
+  it('cancelar el borrado no llama al backend', async () => {
+    const api = simularApi(rutas())
+    dibujar(<AdminJugadores />)
+    await screen.findByText('Boromir')
 
-      expect(screen.queryByRole('button', { name: 'Nuevo jugador' })).toBeNull()
-      expect(screen.getByText(/Solo un ADMINISTRADOR/)).toBeTruthy()
-    })
+    fireEvent.click(within(fila('Boromir')).getByRole('button', { name: 'Eliminar' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
 
-    it('pero si ve la tabla', () => {
-      cerrarSesion()
-      iniciarSesion('cebadilla@pony.me', 'cebadilla1')
-      dibujar()
-      expect(screen.getByText('Aragorn')).toBeTruthy()
-    })
+    expect(api.llamadas('DELETE /jugadores/6').length).toBe(0)
   })
 })

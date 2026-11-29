@@ -24,21 +24,21 @@ import { useLocation } from 'react-router-dom'
 const TITULOS = {
   '/': 'Inicio',
   '/catalogo': 'Mercado',
-  '/categorias': 'Categorias',
+  '/categorias': 'Categorías',
   '/ofertas': 'Ofertas',
   '/productos': 'Objeto',
   '/carrito': 'Carrito',
   '/checkout': 'Pagar',
   '/compra-exitosa': 'Compra realizada',
   '/compra-fallida': 'Pago rechazado',
-  '/login': 'Iniciar sesion',
+  '/login': 'Iniciar sesión',
   '/registro': 'Crear cuenta',
   '/perfil': 'Mi perfil',
   '/mis-pedidos': 'Mis pedidos',
   '/admin': 'Panel',
   '/admin/productos': 'Panel · Productos',
   '/admin/movimientos': 'Panel · Movimientos de stock',
-  '/admin/auditoria': 'Panel · Auditoria',
+  '/admin/auditoria': 'Panel · Auditoría',
   '/admin/jugadores': 'Panel · Jugadores',
   '/admin/mercaderes': 'Panel · Mercaderes',
   '/admin/pedidos': 'Panel · Pedidos',
@@ -53,7 +53,7 @@ export function tituloDe(ruta) {
   const raiz = '/' + ruta.split('/').filter(Boolean)[0]
   if (TITULOS[raiz]) return `${TITULOS[raiz]} · ${MARCA}`
 
-  return `Pagina no encontrada · ${MARCA}`
+  return `Página no encontrada · ${MARCA}`
 }
 
 export function useTituloDeRuta() {

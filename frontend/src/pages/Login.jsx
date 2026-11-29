@@ -39,8 +39,8 @@ import { validarEmail, validarPassword } from '../utils/validaciones.js'
    poder leer nada. Por eso el caso "no tienes permiso" lo
    explica RutaProtegida en su propia pantalla, y no aqui. */
 const MOTIVOS = {
-  'entra-primero': 'Inicia sesion para continuar.',
-  'compra': 'Inicia sesion para terminar tu compra.',
+  'entra-primero': 'Inicia sesión para continuar.',
+  'compra': 'Inicia sesión para terminar tu compra.',
 }
 
 function Login() {
@@ -84,7 +84,7 @@ function Login() {
     setErrores((previos) => ({ ...previos, [name]: validarCampo(name, value) }))
   }
 
-  const alEnviar = (evento) => {
+  const alEnviar = async (evento) => {
     evento.preventDefault()   // sin esto el navegador recargaria la pagina
 
     /* Primero la forma: parece un correo, tiene el largo
@@ -100,7 +100,8 @@ function Login() {
       return
     }
 
-    const intento = login(campos.email.trim(), campos.password)
+    /* El login ahora viaja al servidor: hay que esperarlo. */
+    const intento = await login(campos.email.trim(), campos.password)
 
     if (!intento.ok) {
       setAlerta({ tipo: 'danger', texto: intento.error })
@@ -127,8 +128,8 @@ function Login() {
         </div>
 
         <div className="form-card">
-          <h1>Iniciar sesion</h1>
-          <p className="lede">Vuelve al reino con tus heroes donde los dejaste.</p>
+          <h1>Iniciar sesión</h1>
+          <p className="lede">Vuelve al reino con tus héroes donde los dejaste.</p>
 
           {alerta && <Alert variant={alerta.tipo}>{alerta.texto}</Alert>}
 
@@ -156,7 +157,7 @@ function Login() {
             </Form.Group>
 
             <Form.Group className="field" controlId="password">
-              <Form.Label>Contrasena <span className="req">*</span></Form.Label>
+              <Form.Label>Contraseña <span className="req">*</span></Form.Label>
               <Form.Control
                 type="password"
                 name="password"
@@ -175,7 +176,7 @@ function Login() {
           </Form>
 
           <p className="form-foot">
-            Aun no tienes cuenta? <Link to="/registro">Crea tu heroe</Link>
+            Aún no tienes cuenta? <Link to="/registro">Crea tu héroe</Link>
           </p>
         </div>
 

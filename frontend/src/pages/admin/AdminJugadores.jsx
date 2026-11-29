@@ -6,6 +6,7 @@ import Form from 'react-bootstrap/Form'
 import Modal from 'react-bootstrap/Modal'
 import Table from 'react-bootstrap/Table'
 
+import Cargando from '../../components/Cargando.jsx'
 import ConfirmarBorrado from '../../components/ConfirmarBorrado.jsx'
 import { useAuth } from '../../context/useAuth.js'
 import {
@@ -14,9 +15,8 @@ import {
   eliminarJugador,
   listarJugadores,
   listarRazas,
-  nombreRaza,
-  ventasDeJugador,
 } from '../../services/jugadorService.js'
+import { useCarga } from '../../utils/useCarga.js'
 import {
   validarEmail,
   validarNivel,
@@ -41,11 +41,12 @@ import {
    perderia su historial de compras. Se deja INACTIVO, que lo
    saca de las ventas nuevas sin borrar su pasado.
 
-   Solo el ADMINISTRADOR crea, edita y borra. VENDEDOR y
-   HERRERO miran.
+   Solo el ADMINISTRADOR entra aqui: el VENDEDOR ni ve el
+   enlace en el menu (Anexo 1), y el backend le responde 403.
 
-   Las filas se leen del service en cada dibujado: despues de
-   cada cambio, el setAlerta ya provoca el redibujado. */
+   Cada jugador llega del backend con razaNombre y
+   cantidadVentas ya calculados. Despues de cada cambio se
+   llama a recargar() y la tabla se vuelve a pedir. */
 
 const VACIO = { nombre: '', email: '', razaId: '', nivel: '', password: '', estado: 'ACTIVO' }
 
@@ -59,8 +60,11 @@ function AdminJugadores() {
   const [campos, setCampos] = useState(VACIO)
   const [errores, setErrores] = useState(VACIO)
 
-  const jugadores = listarJugadores()
-  const razas = listarRazas()
+  const { datos, error, recargar } = useCarga(async () => {
+    const [jugadores, razas] = await Promise.all([listarJugadores(), listarRazas()])
+    return { jugadores, razas }
+  })
+  const { jugadores = [], razas = [] } = datos ?? {}
 
   const abrirNuevo = () => {
     setCampos(VACIO)
@@ -86,7 +90,7 @@ function AdminJugadores() {
     setCampos((previos) => ({ ...previos, [name]: value }))
   }
 
-  const guardar = (evento) => {
+  const guardar = async (evento) => {
     evento.preventDefault()
     const esNuevo = editando === 'nuevo'
 
@@ -104,8 +108,8 @@ function AdminJugadores() {
     if (Object.values(revision).some((m) => m !== '')) return
 
     const intento = esNuevo
-      ? crearJugador(campos)
-      : actualizarJugador(editando.jugadorId, campos)
+      ? await crearJugador(campos)
+      : await actualizarJugador(editando.jugadorId, campos)
 
     if (!intento.ok) {
       setAlerta({ tipo: 'danger', texto: intento.error })
@@ -119,25 +123,30 @@ function AdminJugadores() {
         : `${intento.jugador.nombre} actualizado.`,
     })
     setEditando(null)
+    recargar()
   }
 
   /* REGLA 9: si tiene ventas, no se borra */
   /* Borrar es en dos pasos: primero se pregunta, y solo
      despues se borra. Ver ConfirmarBorrado. */
-  const borrar = () => {
+  const borrar = async () => {
     const jugador = aBorrar
     setABorrar(null)
 
-    const intento = eliminarJugador(jugador.jugadorId)
+    const intento = await eliminarJugador(jugador.jugadorId)
     setAlerta(intento.ok
       ? { tipo: 'success', texto: `${jugador.nombre} eliminado.` }
       : { tipo: 'danger', texto: intento.error })
+    recargar()
   }
 
-  const cambiarEstado = (jugador) => {
+  const cambiarEstado = async (jugador) => {
     const nuevo = jugador.estado === 'ACTIVO' ? 'INACTIVO' : 'ACTIVO'
-    actualizarJugador(jugador.jugadorId, { estado: nuevo })
-    setAlerta({ tipo: 'success', texto: `${jugador.nombre} ahora esta ${nuevo}.` })
+    const intento = await actualizarJugador(jugador.jugadorId, { estado: nuevo })
+    setAlerta(intento.ok
+      ? { tipo: 'success', texto: `${jugador.nombre} ahora está ${nuevo}.` }
+      : { tipo: 'danger', texto: intento.error })
+    recargar()
   }
 
   return (
@@ -146,7 +155,7 @@ function AdminJugadores() {
         <div>
           <h1>Jugadores</h1>
           <p className="lede">
-            Los heroes del reino. Quien ya compro no se borra: se deja INACTIVO.
+            Los héroes del reino. Quien ya compró no se borra: se deja INACTIVO.
           </p>
         </div>
         {puedeTocar && (
@@ -156,11 +165,7 @@ function AdminJugadores() {
 
       {alerta && <Alert variant={alerta.tipo}>{alerta.texto}</Alert>}
 
-      {!puedeTocar && (
-        <Alert variant="danger">
-          Solo un ADMINISTRADOR puede crear, editar o eliminar. Tu cargo es {usuario.cargo}.
-        </Alert>
-      )}
+      {!datos && <Cargando error={error} />}
 
       <div className="table-card">
         <Table responsive hover className="mb-0">
@@ -182,9 +187,9 @@ function AdminJugadores() {
                 <td className="num">{jugador.jugadorId}</td>
                 <td>{jugador.nombre}</td>
                 <td>{jugador.email}</td>
-                <td>{nombreRaza(jugador.razaId)}</td>
+                <td>{jugador.razaNombre}</td>
                 <td className="num">{jugador.nivel}</td>
-                <td className="num">{ventasDeJugador(jugador.jugadorId).length}</td>
+                <td className="num">{jugador.cantidadVentas}</td>
                 <td>
                   <Badge className={jugador.estado === 'ACTIVO' ? 'ok' : 'alerta'}>
                     {jugador.estado}
@@ -273,14 +278,14 @@ function AdminJugadores() {
 
             <Form.Group className="field" controlId="password">
               <Form.Label>
-                Contrasena {editando === 'nuevo' && <span className="req">*</span>}
+                Contraseña {editando === 'nuevo' && <span className="req">*</span>}
               </Form.Label>
               <Form.Control
                 type="password" name="password" value={campos.password} onChange={alEscribir}
                 isInvalid={errores.password !== ''} maxLength={10}
               />
               {editando !== 'nuevo' && (
-                <Form.Text>Dejala vacia para no cambiarla.</Form.Text>
+                <Form.Text>Déjala vacía para no cambiarla.</Form.Text>
               )}
               <Form.Control.Feedback type="invalid">{errores.password}</Form.Control.Feedback>
             </Form.Group>

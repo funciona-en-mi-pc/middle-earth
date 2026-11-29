@@ -3,16 +3,11 @@ import Container from 'react-bootstrap/Container'
 import Table from 'react-bootstrap/Table'
 import { Link } from 'react-router-dom'
 
+import Cargando from '../components/Cargando.jsx'
 import CintaRegion from '../components/CintaRegion.jsx'
-import { useAuth } from '../context/useAuth.js'
-import { obtenerProducto } from '../services/productoService.js'
-import {
-  cantidadProductos,
-  detallesDeVenta,
-  totalVenta,
-  ventasDeJugador,
-} from '../services/ventaService.js'
-import { formatearFecha, formatearOro } from '../utils/formatos.js'
+import { misPedidos } from '../services/ventaService.js'
+import { contarObjetos, formatearFecha, formatearOro } from '../utils/formatos.js'
+import { useCarga } from '../utils/useCarga.js'
 
 /* Mis pedidos — DUENO: Javier · tarea #26
    ---------------------------------------------------------
@@ -20,9 +15,17 @@ import { formatearFecha, formatearOro } from '../utils/formatos.js'
    DETALLE_VENTA.
 
    USA EL ventaService DE JOSE
-   ventasDeJugador() ya deja fuera las ventas ABIERTAS, porque
-   una venta abierta es el carrito, no un pedido. Por eso aqui
-   no hay ningun filtro: el service ya decidio.
+   misPedidos() ya deja fuera las ventas ABIERTAS, porque una
+   venta abierta es el carrito, no un pedido. Por eso aqui no
+   hay ningun filtro: el backend ya decidio.
+
+   DE QUIEN SON LOS PEDIDOS LO DICE EL TOKEN (etapa 3)
+   Antes se pedia ventasDeJugador(usuario.id). Ahora no se
+   manda ningun id: el servidor saca al jugador del token, asi
+   que nadie puede ver los pedidos de otro cambiando un numero.
+
+   Cada venta llega con sus lineas, su total y el nombre de
+   cada objeto: una sola peticion para toda la pagina.
 
    POR QUE SE MUESTRA EL PRECIO DEL DETALLE
    Porque DETALLE_VENTA guarda el precio del dia de la compra
@@ -31,8 +34,8 @@ import { formatearFecha, formatearOro } from '../utils/formatos.js'
    las ventas antiguas, y la boleta mentiria. */
 
 /* Cada estado con su color. La clase la define styles.css.
-   ABIERTA no aparece: ventasDeJugador() ya deja fuera el
-   carrito, asi que aqui solo llegan CONFIRMADA y ANULADA. */
+   ABIERTA no aparece: misPedidos() ya deja fuera el carrito,
+   asi que aqui solo llegan CONFIRMADA y ANULADA. */
 const COLOR_ESTADO = {
   CONFIRMADA: 'ok',
   ANULADA: 'alerta',
@@ -40,8 +43,6 @@ const COLOR_ESTADO = {
 
 /* Una fila por cada pedido, con sus lineas debajo. */
 function Pedido({ venta }) {
-  const lineas = detallesDeVenta(venta.ventaId)
-
   return (
     <article className="pedido">
       <header className="pedido-cabecera">
@@ -49,12 +50,11 @@ function Pedido({ venta }) {
           <span className="pedido-numero">Pedido ME-{venta.ventaId}</span>
           <span className="pedido-fecha">{formatearFecha(venta.fechaVenta)}</span>
         </div>
-
         <div className="pedido-derecha">
           <Badge className={COLOR_ESTADO[venta.estado]}>{venta.estado}</Badge>
           <span className="pedido-total">
             <span className="coin" aria-hidden="true"></span>
-            {formatearOro(totalVenta(venta.ventaId))}
+            {formatearOro(venta.total)}
           </span>
         </div>
       </header>
@@ -71,23 +71,19 @@ function Pedido({ venta }) {
           </tr>
         </thead>
         <tbody>
-          {lineas.map((linea) => {
-            const producto = obtenerProducto(linea.productoId)
-
-            return (
-              <tr key={linea.detalleId}>
-                <td>{producto ? producto.nombre : 'Objeto retirado'}</td>
-                <td className="num">{linea.cantidad}</td>
-                <td className="num">{formatearOro(linea.precioUnitario)}</td>
-                <td className="num">{formatearOro(linea.cantidad * linea.precioUnitario)}</td>
-              </tr>
-            )
-          })}
+          {venta.detalles.map((linea) => (
+            <tr key={linea.detalleId}>
+              <td>{linea.productoNombre}</td>
+              <td className="num">{linea.cantidad}</td>
+              <td className="num">{formatearOro(linea.precioUnitario)}</td>
+              <td className="num">{formatearOro(linea.subtotal)}</td>
+            </tr>
+          ))}
         </tbody>
       </Table>
 
       <footer className="pedido-pie">
-        {cantidadProductos(venta.ventaId)} objeto(s)
+        {contarObjetos(venta.cantidadProductos)}
         {venta.estado === 'ANULADA' && ' · El oro fue devuelto y el stock repuesto'}
       </footer>
     </article>
@@ -95,8 +91,7 @@ function Pedido({ venta }) {
 }
 
 function MisPedidos() {
-  const { usuario } = useAuth()
-  const pedidos = ventasDeJugador(usuario.id)
+  const { datos: pedidos, error } = useCarga(() => misPedidos())
 
   return (
     <>
@@ -106,12 +101,14 @@ function MisPedidos() {
         <header className="page-head">
           <p className="eyebrow">Historial</p>
           <h1>Mis pedidos</h1>
-          <p className="lede">Todo lo que has comprado en el reino, con el precio del dia.</p>
+          <p className="lede">Todo lo que has comprado en el reino, con el precio del día.</p>
         </header>
 
-        {pedidos.length === 0 ? (
+        {!pedidos ? (
+          <Cargando error={error} />
+        ) : pedidos.length === 0 ? (
           <div className="empty-state">
-            <p>Todavia no has cerrado ningun pedido.</p>
+            <p>Todavía no has cerrado ningún pedido.</p>
             <Link className="btn btn-oro" to="/catalogo">Ir al mercado</Link>
           </div>
         ) : (

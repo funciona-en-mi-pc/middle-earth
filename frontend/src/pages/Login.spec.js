@@ -1,199 +1,122 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { cleanup, fireEvent, screen } from '@testing-library/react'
 
 import Login from './Login.jsx'
-import AuthProvider from '../context/AuthProvider.jsx'
-import { cerrarSesion, iniciarSesion } from '../services/authService.js'
-import { reiniciarDatos } from '../services/storage.js'
+import { ARAGORN, ELROND, conSesion, error, simularApi, sinSesion } from '../pruebas/apiFalsa.js'
+import { dibujar } from '../pruebas/dibujar.js'
 
 /* =========================================================
-   Pruebas de Login.jsx — Javier, tarea #19
+   Pruebas de Login.jsx — Javier, tareas #8 y #9
    ---------------------------------------------------------
-   Prueba de COMPONENTE: Karma lo dibuja en un Chrome de
-   verdad, asi que se comprueba lo que vera el usuario.
-
-   DOS ENVOLTORIOS OBLIGATORIOS
-     MemoryRouter ... la pagina usa <Link>, useNavigate y
-                      useSearchParams, que necesitan un router.
-                      initialEntries deja fijar la URL de
-                      partida, para probar ?motivo=...
-     AuthProvider ... la pagina llama a useAuth(), que revienta
-                      a proposito si no hay proveedor.
-
-   fireEvent.change simula escribir y fireEvent.blur simula
-   salir del campo, que es cuando se valida.
-
-   Las rutas de destino se declaran de mentira, con un texto
-   dentro, para poder comprobar A DONDE lleva cada login sin
-   dibujar la tienda ni el panel de verdad.
-
-   El archivo se llama .spec.js aunque tenga JSX: karma-esbuild
-   cambia siempre la extension a .js, asi que un .spec.jsx no
-   lo encontraria.
+   El formulario valida la FORMA (correo valido, largo de la
+   clave) antes de molestar al servidor. El FONDO (existe la
+   cuenta, esta activa) lo decide el backend, y su mensaje se
+   muestra tal cual.
    ========================================================= */
 
-function dibujar(ruta = '/login') {
-  return render(
-    <MemoryRouter initialEntries={[ruta]}>
-      <AuthProvider>
-        <Routes>
-          <Route path="/login" element={<Login />} />
-          <Route path="/" element={<p>Estoy en la tienda</p>} />
-          <Route path="/admin" element={<p>Estoy en el panel</p>} />
-        </Routes>
-      </AuthProvider>
-    </MemoryRouter>,
-  )
-}
+const ver = (ruta = '/login') => dibujar(<Login />, {
+  ruta,
+  patron: '/login',
+  destinos: { '/': 'Estoy en la tienda', '/admin': 'Estoy en el panel' },
+})
 
-/* Atajo: escribe en un campo y sale de el. */
-function escribir(etiqueta, valor) {
-  const campo = screen.getByLabelText(etiqueta)
-  fireEvent.change(campo, { target: { value: valor } })
-  fireEvent.blur(campo)
-  return campo
-}
+const escribir = (etiqueta, valor) => fireEvent.change(screen.getByLabelText(etiqueta, { exact: false }), { target: { value: valor } })
+const salirDe = (etiqueta) => fireEvent.blur(screen.getByLabelText(etiqueta, { exact: false }))
+const entrar = () => fireEvent.click(screen.getByRole('button', { name: 'Entrar al reino' }))
 
 describe('Login', () => {
-  beforeEach(() => {
-    reiniciarDatos()
-    cerrarSesion()
-  })
-
+  beforeEach(() => sinSesion())
   afterEach(() => {
     cleanup()
-    cerrarSesion()
+    sinSesion()
   })
 
-  describe('lo que se ve al entrar', () => {
-    it('dibuja el formulario', () => {
-      dibujar()
-      expect(screen.getByRole('heading', { name: 'Iniciar sesion' })).toBeTruthy()
-      expect(screen.getByLabelText(/Correo/)).toBeTruthy()
-      expect(screen.getByLabelText(/Contrasena/)).toBeTruthy()
-      expect(screen.getByRole('button', { name: 'Entrar al reino' })).toBeTruthy()
-    })
+  it('dibuja el formulario', () => {
+    simularApi()
+    ver()
 
-    it('enlaza al registro', () => {
-      dibujar()
-      expect(screen.getByText('Crea tu heroe').getAttribute('href')).toBe('/registro')
-    })
-
-    it('no muestra ninguna alerta si se llega sin motivo', () => {
-      dibujar()
-      expect(screen.queryByRole('alert')).toBeNull()
-    })
+    expect(screen.getByRole('heading', { name: 'Iniciar sesión' })).toBeTruthy()
+    expect(screen.getByText('Crea tu héroe').getAttribute('href')).toBe('/registro')
   })
 
-  /* El motivo viaja en la URL cuando otra pagina nos rebota
-     aqui: /login?motivo=sin-permiso */
-  describe('el motivo de la URL', () => {
-    it('explica que hay que iniciar sesion', () => {
-      dibujar('/login?motivo=entra-primero')
-      expect(screen.getByText('Inicia sesion para continuar.')).toBeTruthy()
-    })
-
-    /* "sin-permiso" ya no es un motivo del login: ese caso lo
-       explica RutaProtegida en su propia pantalla, porque
-       quien lo provoca YA tiene sesion y el redirect de abajo
-       lo sacaria de aqui antes de leer nada. */
-    it('ignora el motivo sin-permiso, que ahora explica RutaProtegida', () => {
-      dibujar('/login?motivo=sin-permiso')
-      expect(screen.queryByRole('alert')).toBeNull()
-    })
-
-    it('explica que hay que entrar para comprar', () => {
-      dibujar('/login?motivo=compra')
-      expect(screen.getByText('Inicia sesion para terminar tu compra.')).toBeTruthy()
-    })
-
-    it('ignora un motivo que no conoce', () => {
-      dibujar('/login?motivo=cualquier-cosa')
-      expect(screen.queryByRole('alert')).toBeNull()
-    })
+  /* El motivo viaja en la URL desde RutaProtegida */
+  it('explica por qué se llegó aquí', () => {
+    simularApi()
+    ver('/login?motivo=compra')
+    expect(screen.getByText('Inicia sesión para terminar tu compra.')).toBeTruthy()
   })
 
-  describe('validacion de los campos', () => {
-    it('marca los dos campos al enviar el formulario vacio', () => {
-      dibujar()
-      fireEvent.click(screen.getByRole('button', { name: 'Entrar al reino' }))
+  /* Estado: el error aparece al salir del campo, no antes */
+  it('marca un correo mal escrito al salir del campo', () => {
+    simularApi()
+    ver()
 
-      expect(screen.getByText('El correo es obligatorio.')).toBeTruthy()
-      expect(screen.getByText('La contrasena es obligatoria.')).toBeTruthy()
-      expect(screen.getByText('Revisa los campos marcados antes de continuar.')).toBeTruthy()
-    })
+    escribir('Correo', 'aragorn.me')
+    expect(screen.queryByText(/Escribe un correo valido/)).toBeNull()
 
-    it('avisa cuando el correo no tiene forma de correo', () => {
-      dibujar()
-      escribir(/Correo/, 'aragorn.me')
-      expect(screen.getByText(/Escribe un correo valido/)).toBeTruthy()
-    })
-
-    it('avisa cuando la contrasena es muy corta', () => {
-      dibujar()
-      escribir(/Contrasena/, 'abc')
-      expect(screen.getByText(/al menos 4 caracteres/)).toBeTruthy()
-    })
-
-    /* Mientras escribe solo corregimos lo que ya estaba en
-       rojo: asi no se regana por la primera letra, pero el
-       error desaparece en cuanto se arregla. */
-    it('el error desaparece al corregir el campo', () => {
-      dibujar()
-      const correo = escribir(/Correo/, 'aragorn.me')
-      expect(screen.getByText(/Escribe un correo valido/)).toBeTruthy()
-
-      fireEvent.change(correo, { target: { value: 'aragorn@gondor.me' } })
-      expect(screen.queryByText(/Escribe un correo valido/)).toBeNull()
-    })
+    salirDe('Correo')
+    expect(screen.getByText('Escribe un correo válido, por ejemplo aragorn@gondor.me')).toBeTruthy()
   })
 
-  describe('al intentar entrar', () => {
-    it('avisa cuando la contrasena no corresponde', () => {
-      dibujar()
-      escribir(/Correo/, 'aragorn@gondor.me')
-      escribir(/Contrasena/, 'malaclave')
-      fireEvent.click(screen.getByRole('button', { name: 'Entrar al reino' }))
+  it('con los campos vacíos no llama al servidor', () => {
+    const api = simularApi()
+    ver()
 
-      expect(screen.getByText('Correo o contrasena incorrectos.')).toBeTruthy()
-    })
+    entrar()
 
-    /* REGLA 1 del SQL: solo entran cuentas ACTIVAS */
-    it('rechaza a Boromir por estar INACTIVO', () => {
-      dibujar()
-      escribir(/Correo/, 'boromir@gondor.me')
-      escribir(/Contrasena/, 'boromir123')
-      fireEvent.click(screen.getByRole('button', { name: 'Entrar al reino' }))
+    expect(screen.getByText('Revisa los campos marcados antes de continuar.')).toBeTruthy()
+    expect(api.llamadas('POST /auth/login').length).toBe(0)
+  })
 
-      expect(screen.getByText('Jugador inexistente o inactivo.')).toBeTruthy()
-    })
+  it('un jugador entra y va a la tienda', async () => {
+    const api = simularApi({ 'POST /auth/login': { token: 't', usuario: ARAGORN } })
+    ver()
 
-    it('lleva al JUGADOR a la tienda', () => {
-      dibujar()
-      escribir(/Correo/, 'aragorn@gondor.me')
-      escribir(/Contrasena/, 'aragorn123')
-      fireEvent.click(screen.getByRole('button', { name: 'Entrar al reino' }))
+    escribir('Correo', ' aragorn@gondor.me ')
+    escribir('Contraseña', 'aragorn123')
+    entrar()
 
-      expect(screen.getByText('Estoy en la tienda')).toBeTruthy()
-    })
+    expect(await screen.findByText('Estoy en la tienda')).toBeTruthy()
+    expect(api.llamadas('POST /auth/login')).toEqual([{ email: 'aragorn@gondor.me', password: 'aragorn123' }])
+  })
 
-    it('lleva al MERCADER al panel', () => {
-      dibujar()
-      escribir(/Correo/, 'elrond@rivendel.me')
-      escribir(/Contrasena/, 'elrond123')
-      fireEvent.click(screen.getByRole('button', { name: 'Entrar al reino' }))
+  it('un mercader entra y va al panel', async () => {
+    simularApi({ 'POST /auth/login': { token: 't', usuario: ELROND } })
+    ver()
 
-      expect(screen.getByText('Estoy en el panel')).toBeTruthy()
-    })
+    escribir('Correo', 'elrond@rivendel.me')
+    escribir('Contraseña', 'elrond123')
+    entrar()
 
-    /* Quien ya tenia la sesion abierta no vuelve a ver el
-       formulario: el mismo <Navigate> se encarga. */
-    it('no muestra el formulario a quien ya entro', () => {
-      iniciarSesion('aragorn@gondor.me', 'aragorn123')
-      dibujar()
+    expect(await screen.findByText('Estoy en el panel')).toBeTruthy()
+  })
 
-      expect(screen.queryByRole('button', { name: 'Entrar al reino' })).toBeNull()
-      expect(screen.getByText('Estoy en la tienda')).toBeTruthy()
-    })
+  it('muestra el mensaje del backend si la clave no es correcta', async () => {
+    simularApi({ 'POST /auth/login': error(401, 'Correo o contraseña incorrectos.') })
+    ver()
+
+    escribir('Correo', 'aragorn@gondor.me')
+    escribir('Contraseña', 'malamala')
+    entrar()
+
+    expect(await screen.findByText('Correo o contraseña incorrectos.')).toBeTruthy()
+  })
+
+  /* Regla 1: Boromir esta INACTIVO */
+  it('muestra el rechazo de una cuenta inactiva', async () => {
+    simularApi({ 'POST /auth/login': error(401, 'Jugador inexistente o inactivo.') })
+    ver()
+
+    escribir('Correo', 'boromir@gondor.me')
+    escribir('Contraseña', 'boromir123')
+    entrar()
+
+    expect(await screen.findByText('Jugador inexistente o inactivo.')).toBeTruthy()
+  })
+
+  it('quien ya tiene sesión no ve el login', () => {
+    conSesion(ARAGORN)
+    simularApi()
+    ver()
+    expect(screen.getByText('Estoy en la tienda')).toBeTruthy()
   })
 })

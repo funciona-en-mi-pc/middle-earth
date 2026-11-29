@@ -1,162 +1,99 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { cleanup, fireEvent, screen } from '@testing-library/react'
 
 import Registro from './Registro.jsx'
-import AuthProvider from '../context/AuthProvider.jsx'
-import { cerrarSesion } from '../services/authService.js'
-import { buscarPorEmail, listarJugadores } from '../services/jugadorService.js'
-import { reiniciarDatos } from '../services/storage.js'
+import { RAZAS, error, simularApi, sinSesion } from '../pruebas/apiFalsa.js'
+import { dibujar } from '../pruebas/dibujar.js'
 
-/* =========================================================
-   Pruebas de Registro.jsx — Javier, tarea #19
-   ---------------------------------------------------------
-   Comprueban el formulario completo: que valide, que no deje
-   repetir el correo y que el jugador creado quede como manda
-   el SQL (nivel 1 y ACTIVO).
-   ========================================================= */
+/* Pruebas de Registro.jsx — Javier, tarea #18.
+   Las razas vienen de GET /razas; el alta es POST /jugadores,
+   que el backend crea siempre en nivel 1 y ACTIVO. */
 
-function dibujar() {
-  return render(
-    <MemoryRouter initialEntries={['/registro']}>
-      <AuthProvider>
-        <Routes>
-          <Route path="/registro" element={<Registro />} />
-          <Route path="/login" element={<p>Estoy en el login</p>} />
-        </Routes>
-      </AuthProvider>
-    </MemoryRouter>,
-  )
+const ver = () => dibujar(<Registro />, { ruta: '/registro', patron: '/registro' })
+const escribir = (etiqueta, valor) => fireEvent.change(screen.getByLabelText(etiqueta, { exact: false }), { target: { value: valor } })
+
+async function llenar() {
+  await screen.findByRole('radio', { name: 'Hobbit' })
+  escribir('Nombre', 'Samsagaz Gamyi')
+  escribir('Correo', 'sam@comarca.me')
+  fireEvent.click(screen.getByRole('radio', { name: 'Hobbit' }))
+  fireEvent.change(screen.getByLabelText(/^Contraseña/), { target: { value: 'papas123' } })
+  escribir('Repite la contraseña', 'papas123')
 }
 
-function escribir(etiqueta, valor) {
-  const campo = screen.getByLabelText(etiqueta)
-  fireEvent.change(campo, { target: { value: valor } })
-  fireEvent.blur(campo)
-  return campo
-}
-
-/* Rellena el formulario entero con datos validos. */
-function rellenar({ email = 'sam@comarca.me', password2 = 'sam12345' } = {}) {
-  escribir(/^Nombre/, 'Samsagaz Gamyi')
-  escribir(/^Correo/, email)
-  escribir(/^Raza/, '1')
-  escribir(/^Contrasena/, 'sam12345')
-  escribir(/^Repite la contrasena/, password2)
-}
-
-const enviar = () =>
-  fireEvent.click(screen.getByRole('button', { name: 'Crear mi heroe' }))
+const crear = () => fireEvent.click(screen.getByRole('button', { name: 'Crear mi héroe' }))
 
 describe('Registro', () => {
-  beforeEach(() => {
-    reiniciarDatos()
-    cerrarSesion()
+  beforeEach(() => sinSesion())
+  afterEach(cleanup)
+
+  it('las cartas de raza vienen del backend, una por raza', async () => {
+    simularApi({ 'GET /razas': RAZAS })
+    ver()
+
+    expect(await screen.findByRole('radio', { name: 'Mago' })).toBeTruthy()
+    expect(screen.getAllByRole('radio').length).toBe(RAZAS.length)
   })
 
-  afterEach(() => {
-    cleanup()
-    cerrarSesion()
+  it('al elegir una carta muestra el lema de esa raza', async () => {
+    simularApi({ 'GET /razas': RAZAS })
+    ver()
+
+    fireEvent.click(await screen.findByRole('radio', { name: 'Enano' }))
+
+    expect(screen.getByRole('radio', { name: 'Enano' }).checked).toBeTrue()
+    expect(screen.getByText('Hacha firme y barba larga.')).toBeTruthy()
   })
 
-  describe('lo que se ve al entrar', () => {
-    it('dibuja los cinco campos', () => {
-      dibujar()
-      expect(screen.getByLabelText(/^Nombre/)).toBeTruthy()
-      expect(screen.getByLabelText(/^Correo/)).toBeTruthy()
-      expect(screen.getByLabelText(/^Raza/)).toBeTruthy()
-      expect(screen.getByLabelText(/^Contrasena/)).toBeTruthy()
-      expect(screen.getByLabelText(/^Repite la contrasena/)).toBeTruthy()
-    })
+  it('con campos vacíos no llama al servidor', async () => {
+    const api = simularApi({ 'GET /razas': RAZAS })
+    ver()
+    await screen.findByRole('radio', { name: 'Hobbit' })
 
-    /* Las razas salen de la tabla RAZA, no de una lista escrita
-       a mano: si manana se agrega una, aparece sola. */
-    it('llena el desplegable con las razas del SQL', () => {
-      dibujar()
-      expect(screen.getByText('Hobbit')).toBeTruthy()
-      expect(screen.getByText('Elfo')).toBeTruthy()
-      expect(screen.getByText('Mago')).toBeTruthy()
-    })
+    crear()
 
-    it('enlaza al login', () => {
-      dibujar()
-      expect(screen.getByText('Entra al reino').getAttribute('href')).toBe('/login')
-    })
+    expect(screen.getByText('Revisa los campos marcados antes de continuar.')).toBeTruthy()
+    expect(api.llamadas('POST /jugadores').length).toBe(0)
   })
 
-  describe('validacion', () => {
-    it('marca todos los campos al enviar el formulario vacio', () => {
-      dibujar()
-      enviar()
+  it('avisa si las contraseñas no coinciden', async () => {
+    simularApi({ 'GET /razas': RAZAS })
+    ver()
+    await llenar()
+    escribir('Repite la contraseña', 'otra1234')
 
-      expect(screen.getByText('El nombre es obligatorio.')).toBeTruthy()
-      expect(screen.getByText('El correo es obligatorio.')).toBeTruthy()
-      expect(screen.getByText('Elige una raza.')).toBeTruthy()
-      expect(screen.getByText('La contrasena es obligatoria.')).toBeTruthy()
-      expect(screen.getByText('Confirma la contrasena.')).toBeTruthy()
-    })
+    crear()
 
-    it('no crea nada si el formulario esta mal', () => {
-      dibujar()
-      enviar()
-      expect(listarJugadores().length).toBe(6)
-    })
-
-    it('avisa cuando las contrasenas no coinciden', () => {
-      dibujar()
-      rellenar({ password2: 'otraclave' })
-      enviar()
-
-      expect(screen.getByText('Las contrasenas no coinciden.')).toBeTruthy()
-      expect(listarJugadores().length).toBe(6)
-    })
-
-    it('avisa cuando el correo no tiene forma de correo', () => {
-      dibujar()
-      escribir(/^Correo/, 'sam.comarca')
-      expect(screen.getByText(/Escribe un correo valido/)).toBeTruthy()
-    })
+    expect(screen.getByText(/no coinciden/)).toBeTruthy()
   })
 
-  describe('al crear la cuenta', () => {
-    it('crea al jugador con los datos del formulario', () => {
-      dibujar()
-      rellenar()
-      enviar()
+  it('manda los datos al backend y confirma la cuenta', async () => {
+    const api = simularApi({ 'GET /razas': RAZAS, 'POST /jugadores': { jugadorId: 7, nombre: 'Samsagaz Gamyi', nivel: 1 } })
+    ver()
+    await llenar()
 
-      const creado = buscarPorEmail('sam@comarca.me')
-      expect(creado).not.toBeNull()
-      expect(creado.nombre).toBe('Samsagaz Gamyi')
-      expect(creado.razaId).toBe(1)
-    })
+    crear()
 
-    /* El registro publico siempre crea nivel 1 y ACTIVO:
-       el nivel y el estado solo se tocan desde el panel. */
-    it('lo crea en nivel 1 y ACTIVO', () => {
-      dibujar()
-      rellenar()
-      enviar()
+    expect(await screen.findByText('Cuenta creada. Ya puedes entrar al reino.')).toBeTruthy()
+    expect(api.llamadas('POST /jugadores')).toEqual([
+      { nombre: 'Samsagaz Gamyi', email: 'sam@comarca.me', razaId: 1, password: 'papas123' },
+    ])
+  })
 
-      const creado = buscarPorEmail('sam@comarca.me')
-      expect(creado.nivel).toBe(1)
-      expect(creado.estado).toBe('ACTIVO')
-    })
+  it('un correo repetido muestra el mensaje del backend', async () => {
+    simularApi({ 'GET /razas': RAZAS, 'POST /jugadores': error(409, 'Ese correo ya tiene una cuenta en el reino.') })
+    ver()
+    await llenar()
 
-    it('avisa que la cuenta quedo creada', () => {
-      dibujar()
-      rellenar()
-      enviar()
+    crear()
 
-      expect(screen.getByText('Cuenta creada. Ya puedes entrar al reino.')).toBeTruthy()
-    })
+    expect(await screen.findByText('Ese correo ya tiene una cuenta en el reino.')).toBeTruthy()
+  })
 
-    /* UNIQUE de la columna email -> error -20012 del SQL */
-    it('no deja usar un correo que ya existe', () => {
-      dibujar()
-      rellenar({ email: 'aragorn@gondor.me' })
-      enviar()
+  it('llega con la raza elegida si viene desde el Inicio (/registro?raza=3)', async () => {
+    simularApi({ 'GET /razas': RAZAS })
+    dibujar(<Registro />, { ruta: '/registro?raza=3', patron: '/registro' })
 
-      expect(screen.getByText('Ese correo ya tiene una cuenta en el reino.')).toBeTruthy()
-      expect(listarJugadores().length).toBe(6)
-    })
+    expect((await screen.findByRole('radio', { name: 'Enano' })).checked).toBeTrue()
+    expect(screen.getByText('Hacha firme y barba larga.')).toBeTruthy()
   })
 })

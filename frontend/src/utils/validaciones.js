@@ -46,7 +46,7 @@ export function validarEmail(valor) {
 
   if (texto === '') return 'El correo es obligatorio.'
   if (texto.length > EMAIL_MAX) return `El correo no puede superar los ${EMAIL_MAX} caracteres.`
-  if (!FORMATO_EMAIL.test(texto)) return 'Escribe un correo valido, por ejemplo aragorn@gondor.me'
+  if (!FORMATO_EMAIL.test(texto)) return 'Escribe un correo válido, por ejemplo aragorn@gondor.me'
 
   return ''
 }
@@ -56,9 +56,9 @@ export function validarEmail(valor) {
 export function validarPassword(valor) {
   const texto = String(valor ?? '')
 
-  if (texto === '') return 'La contrasena es obligatoria.'
-  if (texto.length < PASSWORD_MIN) return `La contrasena debe tener al menos ${PASSWORD_MIN} caracteres.`
-  if (texto.length > PASSWORD_MAX) return `La contrasena no puede superar los ${PASSWORD_MAX} caracteres.`
+  if (texto === '') return 'La contraseña es obligatoria.'
+  if (texto.length < PASSWORD_MIN) return `La contraseña debe tener al menos ${PASSWORD_MIN} caracteres.`
+  if (texto.length > PASSWORD_MAX) return `La contraseña no puede superar los ${PASSWORD_MAX} caracteres.`
 
   return ''
 }
@@ -74,8 +74,8 @@ export function validarNombre(valor) {
 
 /* La unica que necesita dos valores: el repetido y el original. */
 export function validarConfirmacion(valor, original) {
-  if (String(valor ?? '') === '') return 'Confirma la contrasena.'
-  if (String(valor ?? '') !== String(original ?? '')) return 'Las contrasenas no coinciden.'
+  if (String(valor ?? '') === '') return 'Confirma la contraseña.'
+  if (String(valor ?? '') !== String(original ?? '')) return 'Las contraseñas no coinciden.'
 
   return ''
 }
@@ -86,8 +86,8 @@ export function validarNivel(valor) {
   if (texto === '') return 'El nivel es obligatorio.'
 
   const numero = Number(texto)
-  if (Number.isNaN(numero)) return 'El nivel debe ser un numero.'
-  if (!Number.isInteger(numero)) return 'El nivel debe ser un numero entero.'
+  if (Number.isNaN(numero)) return 'El nivel debe ser un número.'
+  if (!Number.isInteger(numero)) return 'El nivel debe ser un número entero.'
   if (numero <= 0) return 'El nivel debe ser mayor que cero.'
 
   return ''
@@ -99,7 +99,7 @@ export function validarPrecio(valor) {
   if (texto === '') return 'El precio es obligatorio.'
 
   const numero = Number(texto)
-  if (Number.isNaN(numero)) return 'El precio debe ser un numero.'
+  if (Number.isNaN(numero)) return 'El precio debe ser un número.'
   if (numero <= 0) return 'El precio debe ser mayor que cero.'
 
   return ''
@@ -113,8 +113,8 @@ export function validarStock(valor) {
   if (texto === '') return 'El stock es obligatorio.'
 
   const numero = Number(texto)
-  if (Number.isNaN(numero)) return 'El stock debe ser un numero.'
-  if (!Number.isInteger(numero)) return 'El stock debe ser un numero entero.'
+  if (Number.isNaN(numero)) return 'El stock debe ser un número.'
+  if (!Number.isInteger(numero)) return 'El stock debe ser un número entero.'
   if (numero < 0) return 'El stock no puede ser negativo.'
 
   return ''
@@ -129,9 +129,9 @@ export function validarStock(valor) {
 export function validarDireccion(valor) {
   const texto = limpiar(valor)
 
-  if (texto === '') return 'La direccion de entrega es obligatoria.'
-  if (texto.length < 5) return 'Escribe una direccion mas completa.'
-  if (texto.length > DIRECCION_MAX) return `La direccion no puede superar los ${DIRECCION_MAX} caracteres.`
+  if (texto === '') return 'La dirección de entrega es obligatoria.'
+  if (texto.length < 5) return 'Escribe una dirección más completa.'
+  if (texto.length > DIRECCION_MAX) return `La dirección no puede superar los ${DIRECCION_MAX} caracteres.`
 
   return ''
 }
