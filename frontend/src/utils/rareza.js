@@ -31,9 +31,9 @@
 /* Los tramos van de mayor a menor: gana el primero que cumple */
 const TRAMOS = [
   { desde: 25, nombre: 'Legendario', clase: 'legendario' },
-  { desde: 15, nombre: 'Epico', clase: 'epico' },
+  { desde: 15, nombre: 'Épico', clase: 'epico' },
   { desde: 6, nombre: 'Raro', clase: 'raro' },
-  { desde: 0, nombre: 'Comun', clase: 'comun' },
+  { desde: 0, nombre: 'Común', clase: 'comun' },
 ]
 
 export function rarezaDe(producto) {

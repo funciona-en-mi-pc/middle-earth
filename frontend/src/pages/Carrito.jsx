@@ -5,17 +5,12 @@ import Container from 'react-bootstrap/Container'
 import Table from 'react-bootstrap/Table'
 import { Link } from 'react-router-dom'
 
+import Cargando from '../components/Cargando.jsx'
 import CintaRegion from '../components/CintaRegion.jsx'
 import { useAuth } from '../context/useAuth.js'
-import { obtenerProducto } from '../services/productoService.js'
-import {
-  anularVenta,
-  cantidadProductos,
-  detallesDeVenta,
-  totalVenta,
-  ventaAbiertaDe,
-} from '../services/ventaService.js'
-import { formatearOro } from '../utils/formatos.js'
+import { miCarrito, vaciarCarrito } from '../services/ventaService.js'
+import { contarObjetos, formatearOro } from '../utils/formatos.js'
+import { useCarga } from '../utils/useCarga.js'
 
 /* Carrito — DUENO: Jose · tarea #30
    ---------------------------------------------------------
@@ -25,33 +20,43 @@ import { formatearOro } from '../utils/formatos.js'
    en la base de datos.
 
    POR ESO EL STOCK YA ESTA DESCONTADO
-   Al agregar un objeto desde el detalle, inventarioService ya
-   bajo el stock y registro la SALIDA (regla 6). Confirmar
-   aqui no vuelve a tocarlo: solo cambia el estado a
-   CONFIRMADA. Y vaciar el carrito es ANULAR la venta, que
-   devuelve el stock y deja una ENTRADA (regla 7).
+   Al agregar un objeto desde el detalle, el backend ya bajo
+   el stock y registro la SALIDA (regla 6). Confirmar no
+   vuelve a tocarlo: solo cambia el estado a CONFIRMADA. Y
+   vaciar el carrito es ANULAR la venta, que devuelve el stock
+   y deja una ENTRADA (regla 7).
 
    Asi nunca hay stock "reservado" sin registrar, que es
    justamente lo que el historial debe poder explicar.
 
    AQUI YA NO SE CONFIRMA LA VENTA (Anexo 1)
    "Ir a pagar" lleva a /checkout, que pide la direccion y la
-   forma de pago y recien ahi llama a confirmarVenta. El
-   carrito solo muestra y vacia.
+   forma de pago y recien ahi confirma. El carrito solo
+   muestra y vacia.
 
-   La venta se LEE en cada dibujado, no se guarda en estado:
-   es un dato que vive en los services. Al vaciar el carrito,
-   el setAlerta del final ya provoca un nuevo dibujado, y
-   entonces ventaAbiertaDe devuelve null y se ve el mensaje de
-   carrito vacio. */
+   EL CARRITO VIENE DEL BACKEND (etapa 3)
+   useCarga lo pide al entrar: llega la venta con sus lineas,
+   el nombre de cada objeto y el total ya calculado. Al vaciar
+   se llama a recargar(): el servidor responde que ya no hay
+   venta abierta y se ve el mensaje de carrito vacio. */
 
 function Carrito() {
   const { usuario } = useAuth()
   const [alerta, setAlerta] = useState(null)
 
+  const esJugador = usuario?.tipo === 'JUGADOR'
+
+  /* Los hooks van siempre arriba, antes de cualquier return:
+     por eso la pregunta "es jugador" va dentro de la funcion
+     y no rodeando al hook. */
+  const { datos: venta, cargando, error, recargar } = useCarga(
+    () => (esJugador ? miCarrito() : Promise.resolve(null)),
+    [usuario?.id, esJugador],
+  )
+
   /* RutaProtegida ya exige sesion de jugador, pero la pagina
      se defiende sola por si se usa fuera de esa ruta. */
-  if (!usuario || usuario.tipo !== 'JUGADOR') {
+  if (!esJugador) {
     return (
       <>
         <CintaRegion region="comarca" nombre="La Comarca" subtitulo="Donde se cierran los tratos" />
@@ -60,25 +65,23 @@ function Carrito() {
             <h1>Carrito</h1>
           </header>
           <Alert variant="danger">
-            Para comprar, <Link to="/login?motivo=compra">inicia sesion</Link> como jugador.
+            Para comprar, <Link to="/login?motivo=compra">inicia sesión</Link> como jugador.
           </Alert>
         </Container>
       </>
     )
   }
 
-  const venta = ventaAbiertaDe(usuario.id)
-  const lineas = venta ? detallesDeVenta(venta.ventaId) : []
+  const lineas = venta ? venta.detalles : []
 
-  const vaciar = () => {
-    const intento = anularVenta(venta.ventaId)
+  const vaciar = async () => {
+    const intento = await vaciarCarrito()
     if (!intento.ok) {
       setAlerta({ tipo: 'danger', texto: intento.error })
       return
     }
-    /* Este setAlerta avisa y, de paso, redibuja: la venta ya
-       no esta ABIERTA, asi que se vera el carrito vacio. */
-    setAlerta({ tipo: 'success', texto: 'Carrito vaciado. El stock volvio al mercado.' })
+    setAlerta({ tipo: 'success', texto: 'Carrito vaciado. El stock volvió al mercado.' })
+    recargar()
   }
 
   return (
@@ -87,16 +90,18 @@ function Carrito() {
 
       <Container fluid="xxl" className="px-3 px-lg-4">
         <header className="page-head">
-          <p className="eyebrow">Tu zurron</p>
+          <p className="eyebrow">Tu zurrón</p>
           <h1>Carrito</h1>
           <p className="lede">Revisa lo que llevas antes de cerrar el trato.</p>
         </header>
 
         {alerta && <Alert variant={alerta.tipo}>{alerta.texto}</Alert>}
 
-        {lineas.length === 0 ? (
+        {cargando || error ? (
+          <Cargando error={error} />
+        ) : lineas.length === 0 ? (
           <div className="empty-state">
-            <p>Tu carrito esta vacio.</p>
+            <p>Tu carrito está vacío.</p>
             <Link className="btn btn-oro" to="/catalogo">Ir al mercado</Link>
           </div>
         ) : (
@@ -112,32 +117,26 @@ function Carrito() {
                   </tr>
                 </thead>
                 <tbody>
-                  {lineas.map((linea) => {
-                    const producto = obtenerProducto(linea.productoId)
-
-                    return (
-                      <tr key={linea.detalleId}>
-                        <td>
-                          {producto
-                            ? <Link to={`/productos/${producto.productoId}`}>{producto.nombre}</Link>
-                            : 'Objeto retirado'}
-                        </td>
-                        <td className="num">{linea.cantidad}</td>
-                        <td className="num">{formatearOro(linea.precioUnitario)}</td>
-                        <td className="num">{formatearOro(linea.cantidad * linea.precioUnitario)}</td>
-                      </tr>
-                    )
-                  })}
+                  {lineas.map((linea) => (
+                    <tr key={linea.detalleId}>
+                      <td>
+                        <Link to={`/productos/${linea.productoId}`}>{linea.productoNombre}</Link>
+                      </td>
+                      <td className="num">{linea.cantidad}</td>
+                      <td className="num">{formatearOro(linea.precioUnitario)}</td>
+                      <td className="num">{formatearOro(linea.subtotal)}</td>
+                    </tr>
+                  ))}
                 </tbody>
               </Table>
             </div>
 
             <div className="carrito-resumen">
               <div>
-                <span className="carrito-items">{cantidadProductos(venta.ventaId)} objeto(s)</span>
+                <span className="carrito-items">{contarObjetos(venta.cantidadProductos)}</span>
                 <span className="carrito-total">
                   <span className="coin" aria-hidden="true"></span>
-                  {formatearOro(totalVenta(venta.ventaId))}
+                  {formatearOro(venta.total)}
                 </span>
               </div>
 

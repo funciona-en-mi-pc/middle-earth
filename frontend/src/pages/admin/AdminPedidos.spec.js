@@ -1,146 +1,91 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { cleanup, fireEvent, screen, within } from '@testing-library/react'
 
 import AdminPedidos from './AdminPedidos.jsx'
-import AuthProvider from '../../context/AuthProvider.jsx'
-import { cerrarSesion, iniciarSesion } from '../../services/authService.js'
-import { stockDisponible } from '../../services/inventarioService.js'
-import { reiniciarDatos } from '../../services/storage.js'
-import {
-  agregarProducto,
-  confirmarVenta,
-  crearVenta,
-  obtenerVenta,
-} from '../../services/ventaService.js'
+import { CEBADILLA, ELROND, conSesion, error, simularApi, sinSesion, venta } from '../../pruebas/apiFalsa.js'
+import { dibujar, esperarQue } from '../../pruebas/dibujar.js'
 
-/* =========================================================
-   Pruebas de AdminPedidos.jsx — Jose, tarea #33
-   ---------------------------------------------------------
-   Todas las ventas del reino, y la anulacion desde el panel.
-   ========================================================= */
+/* Pruebas de AdminPedidos.jsx — Jose, tarea #41.
+   El VENDEDOR ve la lista de ordenes (Anexo 1); solo el
+   ADMINISTRADOR anula. */
 
-function dibujar() {
-  return render(
-    <MemoryRouter>
-      <AuthProvider>
-        <AdminPedidos />
-      </AuthProvider>
-    </MemoryRouter>,
-  )
-}
-
-/* La venta 10.1 del SQL: Aragorn, 1050 oro */
-function ventaDeAragorn() {
-  const { venta } = crearVenta(4)
-  agregarProducto(venta.ventaId, 6, 3)
-  agregarProducto(venta.ventaId, 5, 1)
-  confirmarVenta(venta.ventaId)
-  return venta
-}
-
-const filaDe = (pedido) => screen.getByText(pedido).closest('tr')
+const VENTAS = [
+  venta(1001, 'CONFIRMADA', [[6, 3], [5, 1]]),     // 1050
+  venta(1002, 'CONFIRMADA', [[1, 1]]),              // 1500
+  venta(1003, 'ANULADA', [[8, 1]]),
+  venta(1004, 'ABIERTA', [[7, 2]]),
+]
 
 describe('AdminPedidos', () => {
-  beforeEach(() => {
-    reiniciarDatos()
-    cerrarSesion()
-    iniciarSesion('elrond@rivendel.me', 'elrond123')
-  })
-
   afterEach(() => {
     cleanup()
-    cerrarSesion()
+    sinSesion()
   })
 
-  it('avisa cuando no hay ventas', () => {
-    dibujar()
-    expect(screen.getByText('No hay ventas con ese filtro.')).toBeTruthy()
+  it('lista todas las ventas con jugador, mercader y total', async () => {
+    conSesion(ELROND)
+    simularApi({ 'GET /ventas': VENTAS })
+    dibujar(<AdminPedidos />)
+
+    expect(await screen.findByText('ME-1001')).toBeTruthy()
+    expect(screen.getAllByText('Aragorn').length).toBe(4)
+    expect(screen.getAllByText('Cebadilla Mantecona').length).toBe(4)
   })
 
-  describe('la tabla', () => {
-    it('muestra la venta con su jugador y su mercader', () => {
-      ventaDeAragorn()
-      dibujar()
-
-      const fila = filaDe('ME-1001')
-      expect(within(fila).getByText('Aragorn')).toBeTruthy()
-      expect(within(fila).getByText('Cebadilla Mantecona')).toBeTruthy()
-      expect(within(fila).getByText('1.050 oro')).toBeTruthy()
-      expect(within(fila).getByText('CONFIRMADA')).toBeTruthy()
-    })
-
-    /* Solo las CONFIRMADAS facturan */
-    it('suma el oro facturado', () => {
-      ventaDeAragorn()
-      dibujar()
-      expect(screen.getByText('1.050')).toBeTruthy()
-    })
-
-    it('muestra las ventas de todos los jugadores', () => {
-      ventaDeAragorn()
-      const deLegolas = crearVenta(2).venta
-      agregarProducto(deLegolas.ventaId, 2, 1)
-      confirmarVenta(deLegolas.ventaId)
-
-      dibujar()
-      expect(screen.getByText('ME-1001')).toBeTruthy()
-      expect(screen.getByText('ME-1002')).toBeTruthy()
-    })
-
-    it('filtra por estado', () => {
-      ventaDeAragorn()
-      crearVenta(2)                 // una ABIERTA
-
-      dibujar()
-      expect(screen.getByText('ME-1002')).toBeTruthy()
-
-      fireEvent.click(screen.getByRole('button', { name: 'CONFIRMADA' }))
-      expect(screen.queryByText('ME-1002')).toBeNull()
-    })
+  it('el oro facturado suma solo las CONFIRMADAS', async () => {
+    conSesion(ELROND)
+    simularApi({ 'GET /ventas': VENTAS })
+    dibujar(<AdminPedidos />)
+    expect(await screen.findByText('2.550')).toBeTruthy()          // 1050 + 1500
   })
 
-  describe('anular una venta', () => {
-    /* REGLA 7: el stock vuelve y queda una ENTRADA */
-    it('devuelve el stock al almacen', () => {
-      ventaDeAragorn()
-      expect(stockDisponible(6)).toBe(37)
+  it('filtra por estado sin volver a pedir al backend', async () => {
+    conSesion(ELROND)
+    const api = simularApi({ 'GET /ventas': VENTAS })
+    dibujar(<AdminPedidos />)
+    await screen.findByText('ME-1001')
 
-      dibujar()
-      fireEvent.click(within(filaDe('ME-1001')).getByRole('button', { name: 'Anular' }))
+    fireEvent.click(screen.getByRole('button', { name: 'ANULADA' }))
 
-      expect(stockDisponible(6)).toBe(40)
-      expect(stockDisponible(5)).toBe(12)
-      expect(obtenerVenta(1001).estado).toBe('ANULADA')
-      expect(screen.getByText(/El stock volvio al almacen/)).toBeTruthy()
-    })
-
-    /* Error -20014: no se anula dos veces */
-    it('deshabilita el boton de una venta ya anulada', () => {
-      ventaDeAragorn()
-      dibujar()
-
-      const boton = within(filaDe('ME-1001')).getByRole('button', { name: 'Anular' })
-      fireEvent.click(boton)
-
-      expect(within(filaDe('ME-1001')).getByRole('button', { name: 'Anular' }).disabled).toBe(true)
-    })
-
-    it('al anular deja de facturar', () => {
-      ventaDeAragorn()
-      dibujar()
-      fireEvent.click(within(filaDe('ME-1001')).getByRole('button', { name: 'Anular' }))
-
-      expect(screen.getByText('0')).toBeTruthy()
-    })
+    expect(screen.queryByText('ME-1001')).toBeNull()
+    expect(screen.getByText('ME-1003')).toBeTruthy()
+    expect(api.consultas('GET /ventas').length).toBe(1)
   })
 
-  it('un VENDEDOR ve las ventas pero no puede anular', () => {
-    ventaDeAragorn()
-    cerrarSesion()
-    iniciarSesion('cebadilla@pony.me', 'cebadilla1')
-    dibujar()
+  it('el VENDEDOR ve las ventas, pero no puede anular', async () => {
+    conSesion(CEBADILLA)
+    simularApi({ 'GET /ventas': VENTAS })
+    dibujar(<AdminPedidos />)
 
-    expect(screen.getByText('ME-1001')).toBeTruthy()
+    expect(await screen.findByText('ME-1001')).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Anular' })).toBeNull()
+  })
+
+  /* Regla 7, desde el panel */
+  it('el ADMINISTRADOR anula y la tabla se vuelve a pedir', async () => {
+    conSesion(ELROND)
+    let ventas = VENTAS
+    const api = simularApi({
+      'GET /ventas': () => ventas,
+      'POST /ventas/1001/anular': () => {
+        ventas = ventas.map((v) => (v.ventaId === 1001 ? { ...v, estado: 'ANULADA' } : v))
+        return ventas[0]
+      },
+    })
+    dibujar(<AdminPedidos />)
+    const fila = (await screen.findByText('ME-1001')).closest('tr')
+
+    fireEvent.click(within(fila).getByRole('button', { name: 'Anular' }))
+
+    expect(await screen.findByText(/Venta ME-1001 anulada/)).toBeTruthy()
+    await esperarQue(() => api.consultas('GET /ventas').length === 2)
+  })
+
+  it('una venta ya anulada tiene el botón desactivado', async () => {
+    conSesion(ELROND)
+    simularApi({ 'GET /ventas': VENTAS, 'POST /ventas/1003/anular': error(409, 'La venta ya se encuentra anulada.') })
+    dibujar(<AdminPedidos />)
+    const fila = (await screen.findByText('ME-1003')).closest('tr')
+
+    expect(within(fila).getByRole('button', { name: 'Anular' }).disabled).toBe(true)
   })
 })

@@ -4,12 +4,14 @@ import Row from 'react-bootstrap/Row'
 import Table from 'react-bootstrap/Table'
 import { Link } from 'react-router-dom'
 
+import Cargando from '../../components/Cargando.jsx'
+
 import { useAuth } from '../../context/useAuth.js'
-import { STOCK_CRITICO } from '../../data/datosIniciales.js'
 import { listarMovimientos } from '../../services/inventarioService.js'
-import { listarProductos, nombreCategoria } from '../../services/productoService.js'
-import { listarVentas, totalVenta } from '../../services/ventaService.js'
+import { STOCK_CRITICO, listarProductos } from '../../services/productoService.js'
+import { listarVentas } from '../../services/ventaService.js'
 import { formatearFechaHora, formatearNumero, formatearOro } from '../../utils/formatos.js'
+import { useCarga } from '../../utils/useCarga.js'
 
 /* Tablero — DUENO: Jose · tarea #31
    ---------------------------------------------------------
@@ -24,20 +26,39 @@ import { formatearFechaHora, formatearNumero, formatearOro } from '../../utils/f
 
    EL ORO FACTURADO
    Solo cuenta las ventas CONFIRMADAS. Una ANULADA devolvio su
-   stock y su oro, asi que no factura. */
+   stock y su oro, asi que no factura.
+
+   LO QUE VE CADA ROL (Anexo 1)
+   El VENDEDOR solo tiene acceso a productos y pedidos, asi
+   que a el no se le piden los movimientos (el backend le
+   responderia 403) y no ve esa seccion ni el boton de reponer.
+
+   Las tres peticiones salen a la vez con Promise.all. */
 
 function Dashboard() {
   const { usuario } = useAuth()
+  const esAdministrador = usuario.cargo === 'ADMINISTRADOR'
 
-  const productos = listarProductos()
-  const confirmadas = listarVentas({ estado: 'CONFIRMADA' })
-  const anuladas = listarVentas({ estado: 'ANULADA' })
+  const { datos, error } = useCarga(async () => {
+    const [productos, ventas, movimientos] = await Promise.all([
+      listarProductos(),
+      listarVentas(),
+      esAdministrador ? listarMovimientos() : Promise.resolve([]),
+    ])
+    return { productos, ventas, movimientos }
+  }, [esAdministrador])
 
-  const facturado = confirmadas.reduce((suma, v) => suma + totalVenta(v.ventaId), 0)
+  if (!datos) return <Cargando error={error} />
+
+  const { productos, ventas, movimientos } = datos
+  const confirmadas = ventas.filter((v) => v.estado === 'CONFIRMADA')
+  const anuladas = ventas.filter((v) => v.estado === 'ANULADA')
+
+  const facturado = confirmadas.reduce((suma, v) => suma + v.total, 0)
   const criticos = productos.filter((p) => p.stock <= STOCK_CRITICO)
 
   /* Los diez ultimos movimientos, del mas nuevo al mas viejo */
-  const ultimos = listarMovimientos().slice(-10).reverse()
+  const ultimos = movimientos.slice(-10).reverse()
 
   return (
     <>
@@ -52,7 +73,7 @@ function Dashboard() {
         <Col>
           <div className="kpi">
             <span className="n">{productos.length}</span>
-            <span className="l">Objetos en el catalogo</span>
+            <span className="l">Objetos en el catálogo</span>
           </div>
         </Col>
         <Col>
@@ -79,21 +100,23 @@ function Dashboard() {
       <section className="mb-5">
         <div className="admin-top">
           <div>
-            <h2>Stock critico</h2>
+            <h2>Stock crítico</h2>
             <p className="lede">Objetos con {STOCK_CRITICO} unidades o menos.</p>
           </div>
-          <Link className="btn btn-linea btn-sm" to="/admin/movimientos">Reponer stock</Link>
+          {esAdministrador && (
+            <Link className="btn btn-linea btn-sm" to="/admin/movimientos">Reponer stock</Link>
+          )}
         </div>
 
         {criticos.length === 0 ? (
-          <p className="empty-state">Ningun objeto esta bajo el nivel critico.</p>
+          <p className="empty-state">Ningún objeto está bajo el nivel crítico.</p>
         ) : (
           <div className="table-card">
             <Table responsive hover className="mb-0">
               <thead>
                 <tr>
                   <th>Objeto</th>
-                  <th>Categoria</th>
+                  <th>Categoría</th>
                   <th className="num">Precio</th>
                   <th className="num">Stock</th>
                   <th>Estado</th>
@@ -103,7 +126,7 @@ function Dashboard() {
                 {criticos.map((producto) => (
                   <tr key={producto.productoId}>
                     <td>{producto.nombre}</td>
-                    <td>{nombreCategoria(producto.categoriaId)}</td>
+                    <td>{producto.categoriaNombre}</td>
                     <td className="num">{formatearOro(producto.precio)}</td>
                     <td className="num">{producto.stock}</td>
                     <td>
@@ -119,18 +142,19 @@ function Dashboard() {
         )}
       </section>
 
-      {/* --- Ultimos movimientos de stock --- */}
+      {/* --- Ultimos movimientos de stock: solo el ADMINISTRADOR --- */}
+      {esAdministrador && (
       <section>
         <div className="admin-top">
           <div>
-            <h2>Ultimos movimientos</h2>
-            <p className="lede">Las entradas y salidas mas recientes del almacen.</p>
+            <h2>Últimos movimientos</h2>
+            <p className="lede">Las entradas y salidas más recientes del almacén.</p>
           </div>
           <Link className="btn btn-linea btn-sm" to="/admin/movimientos">Ver todos</Link>
         </div>
 
         {ultimos.length === 0 ? (
-          <p className="empty-state">Todavia no se ha movido nada del almacen.</p>
+          <p className="empty-state">Todavía no se ha movido nada del almacén.</p>
         ) : (
           <div className="table-card">
             <Table responsive hover className="mb-0">
@@ -145,12 +169,10 @@ function Dashboard() {
               </thead>
               <tbody>
                 {ultimos.map((m) => {
-                  const producto = productos.find((p) => p.productoId === m.productoId)
-
                   return (
                     <tr key={m.movimientoId}>
                       <td>{formatearFechaHora(m.fechaMovimiento)}</td>
-                      <td>{producto ? producto.nombre : `#${m.productoId}`}</td>
+                      <td>{m.productoNombre}</td>
                       <td>
                         <Badge className={m.tipoMovimiento === 'ENTRADA' ? 'ok' : 'alerta'}>
                           {m.tipoMovimiento}
@@ -166,6 +188,7 @@ function Dashboard() {
           </div>
         )}
       </section>
+      )}
     </>
   )
 }

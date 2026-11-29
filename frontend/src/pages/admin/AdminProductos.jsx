@@ -6,6 +6,7 @@ import Form from 'react-bootstrap/Form'
 import Modal from 'react-bootstrap/Modal'
 import Table from 'react-bootstrap/Table'
 
+import Cargando from '../../components/Cargando.jsx'
 import ConfirmarBorrado from '../../components/ConfirmarBorrado.jsx'
 import { useAuth } from '../../context/useAuth.js'
 import {
@@ -14,9 +15,9 @@ import {
   eliminarProducto,
   listarCategorias,
   listarProductos,
-  nombreCategoria,
 } from '../../services/productoService.js'
 import { formatearOro } from '../../utils/formatos.js'
+import { useCarga } from '../../utils/useCarga.js'
 import { validarNivel, validarNombre, validarPrecio } from '../../utils/validaciones.js'
 
 /* Panel · Productos — DUENO: Jose · tarea #32
@@ -31,17 +32,18 @@ import { validarNivel, validarNombre, validarPrecio } from '../../utils/validaci
      2. Borrar un producto con ventas o movimientos (regla 9):
         se perderia el historial. Se deja INACTIVO.
      3. Crear, editar o borrar si no eres ADMINISTRADOR.
-        VENDEDOR y HERRERO miran, pero no tocan.
+        El VENDEDOR mira, pero no toca (Anexo 1): no ve ni los
+        botones. Y si llamara a la API igual, el backend le
+        responde 403.
 
    Cambiar el precio o el estado deja rastro en la auditoria
-   (regla 10). De eso se encarga actualizarProducto, no este
+   (regla 10). De eso se encarga el backend al editar, no este
    formulario: asi nadie puede saltarselo.
 
-   POR QUE NO HAY UN ESTADO CON LA LISTA
-   Las filas se LEEN del service en cada dibujado. Despues de
-   cada cambio llamamos a setAlerta, que ya provoca un nuevo
-   dibujado, asi que la tabla sale con los datos frescos sin
-   guardar nada ni forzar recargas. */
+   LA LISTA VIENE DEL BACKEND (etapa 3)
+   useCarga pide productos y categorias al entrar. Despues de
+   cada cambio se llama a recargar(), y la tabla vuelve a
+   pedirse al servidor con los datos frescos. */
 
 const VACIO = { nombre: '', categoriaId: '', precio: '', nivelRequerido: '' }
 
@@ -55,8 +57,11 @@ function AdminProductos() {
   const [campos, setCampos] = useState(VACIO)
   const [errores, setErrores] = useState(VACIO)
 
-  const productos = listarProductos()
-  const categorias = listarCategorias()
+  const { datos, error, recargar } = useCarga(async () => {
+    const [productos, categorias] = await Promise.all([listarProductos(), listarCategorias()])
+    return { productos, categorias }
+  })
+  const { productos = [], categorias = [] } = datos ?? {}
 
   const abrirNuevo = () => {
     setCampos(VACIO)
@@ -80,12 +85,12 @@ function AdminProductos() {
     setCampos((previos) => ({ ...previos, [name]: value }))
   }
 
-  const guardar = (evento) => {
+  const guardar = async (evento) => {
     evento.preventDefault()
 
     const revision = {
       nombre: validarNombre(campos.nombre),
-      categoriaId: campos.categoriaId === '' ? 'Elige una categoria.' : '',
+      categoriaId: campos.categoriaId === '' ? 'Elige una categoría.' : '',
       precio: validarPrecio(campos.precio),
       nivelRequerido: validarNivel(campos.nivelRequerido),
     }
@@ -93,8 +98,8 @@ function AdminProductos() {
     if (Object.values(revision).some((m) => m !== '')) return
 
     const intento = editando === 'nuevo'
-      ? crearProducto(campos)
-      : actualizarProducto(editando.productoId, campos)
+      ? await crearProducto(campos)
+      : await actualizarProducto(editando.productoId, campos)
 
     if (!intento.ok) {
       setAlerta({ tipo: 'danger', texto: intento.error })
@@ -108,25 +113,30 @@ function AdminProductos() {
         : `${intento.producto.nombre} actualizado.`,
     })
     setEditando(null)
+    recargar()
   }
 
   /* REGLA 9: si tiene historial, no se borra.
      Y antes de intentarlo siquiera, se pregunta. */
-  const borrar = () => {
+  const borrar = async () => {
     const producto = aBorrar
     setABorrar(null)
 
-    const intento = eliminarProducto(producto.productoId)
+    const intento = await eliminarProducto(producto.productoId)
     setAlerta(intento.ok
       ? { tipo: 'success', texto: `${producto.nombre} eliminado.` }
       : { tipo: 'danger', texto: intento.error })
+    recargar()
   }
 
   /* Pasa por actualizarProducto para que quede auditado */
-  const cambiarEstado = (producto) => {
+  const cambiarEstado = async (producto) => {
     const nuevo = producto.estado === 'ACTIVO' ? 'INACTIVO' : 'ACTIVO'
-    actualizarProducto(producto.productoId, { estado: nuevo })
-    setAlerta({ tipo: 'success', texto: `${producto.nombre} ahora esta ${nuevo}.` })
+    const intento = await actualizarProducto(producto.productoId, { estado: nuevo })
+    setAlerta(intento.ok
+      ? { tipo: 'success', texto: `${producto.nombre} ahora está ${nuevo}.` }
+      : { tipo: 'danger', texto: intento.error })
+    recargar()
   }
 
   return (
@@ -135,7 +145,7 @@ function AdminProductos() {
         <div>
           <h1>Productos</h1>
           <p className="lede">
-            El catalogo del reino. El stock no se edita aqui: se repone desde Movimientos.
+            El catálogo del reino. El stock no se edita aquí: se repone desde Movimientos.
           </p>
         </div>
         {puedeTocar && (
@@ -146,10 +156,12 @@ function AdminProductos() {
       {alerta && <Alert variant={alerta.tipo}>{alerta.texto}</Alert>}
 
       {!puedeTocar && (
-        <Alert variant="danger">
-          Solo un ADMINISTRADOR puede crear, editar o eliminar. Tu cargo es {usuario.cargo}.
+        <Alert variant="info">
+          Vista de consulta. Solo un ADMINISTRADOR puede crear, editar o eliminar.
         </Alert>
       )}
+
+      {!datos && <Cargando error={error} />}
 
       <div className="table-card">
         <Table responsive hover className="mb-0">
@@ -157,7 +169,7 @@ function AdminProductos() {
             <tr>
               <th className="num">ID</th>
               <th>Objeto</th>
-              <th>Categoria</th>
+              <th>Categoría</th>
               <th className="num">Precio</th>
               <th className="num">Stock</th>
               <th className="num">Nivel</th>
@@ -170,7 +182,7 @@ function AdminProductos() {
               <tr key={producto.productoId}>
                 <td className="num">{producto.productoId}</td>
                 <td>{producto.nombre}</td>
-                <td>{nombreCategoria(producto.categoriaId)}</td>
+                <td>{producto.categoriaNombre}</td>
                 <td className="num">{formatearOro(producto.precio)}</td>
                 <td className="num">{producto.stock}</td>
                 <td className="num">{producto.nivelRequerido}</td>
@@ -225,12 +237,12 @@ function AdminProductos() {
             </Form.Group>
 
             <Form.Group className="field" controlId="categoriaId">
-              <Form.Label>Categoria <span className="req">*</span></Form.Label>
+              <Form.Label>Categoría <span className="req">*</span></Form.Label>
               <Form.Select
                 name="categoriaId" value={campos.categoriaId} onChange={alEscribir}
                 isInvalid={errores.categoriaId !== ''}
               >
-                <option value="">Elige una categoria</option>
+                <option value="">Elige una categoría</option>
                 {categorias.map((c) => (
                   <option key={c.categoriaId} value={c.categoriaId}>{c.nombre}</option>
                 ))}

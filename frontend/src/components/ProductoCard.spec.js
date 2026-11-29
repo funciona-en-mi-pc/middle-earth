@@ -2,7 +2,6 @@ import { cleanup, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 
 import ProductoCard from './ProductoCard.jsx'
-import { sembrarDatos } from '../services/storage.js'
 
 /* =========================================================
    Pruebas de ProductoCard — Jose, tarea #12
@@ -10,6 +9,10 @@ import { sembrarDatos } from '../services/storage.js'
    El segundo ejemplo: un COMPONENTE. Karma lo dibuja en un
    Chrome de verdad, asi que se puede comprobar lo que ve el
    usuario.
+
+   La ficha no pide nada al servidor: recibe el producto por
+   props, tal como llega de la API (con categoriaNombre). Por
+   eso esta prueba no necesita el backend falso.
 
    DOS COSAS QUE HAY QUE SABER
      MemoryRouter ... el componente usa <Link>, que necesita
@@ -22,6 +25,7 @@ import { sembrarDatos } from '../services/storage.js'
 const ESPADA = {
   productoId: 1,
   categoriaId: 1,
+  categoriaNombre: 'Armas',
   nombre: 'Espada Dardo',
   precio: 1500,
   stock: 5,
@@ -39,7 +43,6 @@ function dibujar(props) {
 }
 
 describe('ProductoCard', () => {
-  beforeEach(() => sembrarDatos())   // la ficha pide el nombre de la categoria
   afterEach(() => cleanup())
 
   it('muestra el nombre del producto', () => {
@@ -52,7 +55,7 @@ describe('ProductoCard', () => {
     expect(screen.getByText('1.500 oro')).toBeTruthy()
   })
 
-  it('muestra el nombre de la categoria', () => {
+  it('muestra el nombre de la categoría', () => {
     dibujar({ producto: ESPADA })
     expect(screen.getByText('Armas')).toBeTruthy()
   })
@@ -77,11 +80,21 @@ describe('ProductoCard', () => {
      le permite. Frodo es nivel 5 y el Baston pide 40. */
   it('avisa cuando al jugador no le alcanza el nivel', () => {
     dibujar({ producto: { ...ESPADA, nivelRequerido: 40 }, nivelJugador: 5 })
-    expect(screen.getByText('Necesitas nivel 40')).toBeTruthy()
+    expect(screen.getByText(/Necesitas nivel 40/)).toBeTruthy()
+    expect(screen.getByText('Te faltan 35')).toBeTruthy()
+    expect(screen.getByRole('article').className).toContain('bloqueada')
+    expect(screen.getByText('Te faltan 35 niveles')).toBeTruthy()      // la ficha flotante
+  })
+
+  it('la ficha flotante dice "Puedes usarlo" cuando el nivel alcanza', () => {
+    dibujar({ producto: ESPADA, nivelJugador: 25 })
+    expect(screen.getByText('Puedes usarlo')).toBeTruthy()
+    expect(screen.getByText('Nivel requerido · 5')).toBeTruthy()
   })
 
   it('no avisa cuando el nivel alcanza', () => {
     dibujar({ producto: ESPADA, nivelJugador: 25 })
     expect(screen.queryByText(/Necesitas nivel/)).toBeNull()
+    expect(screen.getByRole('article').className).not.toContain('bloqueada')
   })
 })

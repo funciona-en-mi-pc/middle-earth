@@ -1,121 +1,51 @@
-import { cleanup, render, screen } from '@testing-library/react'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { cleanup, screen } from '@testing-library/react'
 
 import CompraExitosa from './CompraExitosa.jsx'
-import AuthProvider from '../context/AuthProvider.jsx'
-import { cerrarSesion, iniciarSesion } from '../services/authService.js'
-import { reiniciarDatos } from '../services/storage.js'
-import { agregarProducto, confirmarVenta, crearVenta } from '../services/ventaService.js'
+import { ARAGORN, conSesion, error, simularApi, sinSesion, venta } from '../pruebas/apiFalsa.js'
+import { dibujar } from '../pruebas/dibujar.js'
 
-/* =========================================================
-   Pruebas de CompraExitosa.jsx — Javier, Anexo 1
-   ---------------------------------------------------------
-   La boleta se lee de la base por el ventaId de la URL, no
-   del estado del router. Estas pruebas fijan justamente eso:
-   entrar directo al enlace tiene que funcionar, y la unica
-   parte que puede faltar al recargar es la direccion.
+/* Pruebas de CompraExitosa.jsx — la boleta.
+   Se lee del backend por el ventaId de la URL, asi que
+   aguanta una recarga. Si la venta es de otro, el backend
+   responde 404 y la pagina dice que no existe. */
 
-   Y fijan lo otro que trae un id en la URL: que la boleta sea
-   de quien la pidio, y que corresponda a una venta pagada.
-   ========================================================= */
-
-const ENVIO = {
-  direccion: 'Ciudadela Blanca 7',
-  reino: 'Minas Tirith',
-  entrega: 'Aguilas de Manwe',
-}
-
-function dibujar(ventaId, state) {
-  return render(
-    <MemoryRouter initialEntries={[{ pathname: `/compra-exitosa/${ventaId}`, state }]}>
-      <AuthProvider>
-        <Routes>
-          <Route path="/compra-exitosa/:ventaId" element={<CompraExitosa />} />
-        </Routes>
-      </AuthProvider>
-    </MemoryRouter>,
-  )
-}
-
-/* La compra 10.1 del SQL, ya confirmada: 3 Lembas + 1 Capa */
-function comprar() {
-  const { venta } = crearVenta(4)
-  agregarProducto(venta.ventaId, 6, 3)
-  agregarProducto(venta.ventaId, 5, 1)
-  confirmarVenta(venta.ventaId)
-  return venta
-}
+const ver = (id) => dibujar(<CompraExitosa />, { ruta: `/compra-exitosa/${id}`, patron: '/compra-exitosa/:ventaId' })
 
 describe('CompraExitosa', () => {
-  beforeEach(() => {
-    reiniciarDatos()
-    cerrarSesion()
-    iniciarSesion('aragorn@gondor.me', 'aragorn123')   // el jugador 4, el que compra
-  })
-
+  beforeEach(() => conSesion(ARAGORN))
   afterEach(() => {
     cleanup()
-    cerrarSesion()
+    sinSesion()
   })
 
-  it('muestra el numero de la boleta', () => {
-    const venta = comprar()
-    dibujar(venta.ventaId)
-    expect(screen.getByText(`ME-${venta.ventaId}`)).toBeTruthy()
-  })
+  it('muestra la boleta con su número, sus líneas y el total', async () => {
+    simularApi({ 'GET /ventas/1001': venta(1001, 'CONFIRMADA', [[6, 3], [5, 1]]) })
+    ver(1001)
 
-  it('detalla los objetos comprados y el total', () => {
-    const venta = comprar()
-    dibujar(venta.ventaId)
-
-    expect(screen.getByText('Lembas')).toBeTruthy()
-    expect(screen.getByText('Capa Elfica')).toBeTruthy()
+    expect(await screen.findByText('Compra realizada')).toBeTruthy()
+    expect(screen.getByText('ME-1001')).toBeTruthy()
+    expect(screen.getByRole('cell', { name: 'Capa Élfica' })).toBeTruthy()
     expect(screen.getByText('1.050 oro')).toBeTruthy()
   })
 
-  /* Renderizado condicional: la direccion viene del router */
-  it('muestra la entrega si le llega del checkout', () => {
-    const venta = comprar()
-    dibujar(venta.ventaId, { envio: ENVIO })
+  it('muestra el botin: una casilla por objeto, con su cantidad', async () => {
+    simularApi({ 'GET /ventas/1001': venta(1001, 'CONFIRMADA', [[6, 3], [5, 1]]) })
+    ver(1001)
 
-    expect(screen.getByText('Ciudadela Blanca 7, Minas Tirith')).toBeTruthy()
-    expect(screen.getByText('Aguilas de Manwe')).toBeTruthy()
+    const botin = await screen.findByRole('list', { name: 'Botín obtenido' })
+    expect(botin.querySelectorAll('li').length).toBe(2)
+    expect(botin.textContent).toContain('×3')
   })
 
-  /* Al recargar se pierde el state, pero la boleta sigue */
-  it('sin los datos de envio la boleta se ve igual', () => {
-    const venta = comprar()
-    dibujar(venta.ventaId)
-
-    expect(screen.queryByText('Entrega')).toBeNull()
-    expect(screen.getByText('Lembas')).toBeTruthy()
+  it('la venta de otro jugador: el backend responde 404 y no se muestra', async () => {
+    simularApi({ 'GET /ventas/1002': error(404, 'Venta inexistente.') })
+    ver(1002)
+    expect(await screen.findByText('Esa boleta no existe.')).toBeTruthy()
   })
 
-  it('avisa si la boleta no existe', () => {
-    dibujar(9999)
-    expect(screen.getByText('Esa boleta no existe.')).toBeTruthy()
-  })
-
-  /* El id va en la URL: sin esta comprobacion, cualquier
-     jugador leeria la compra de otro cambiando el numero. */
-  it('no muestra la boleta de otro jugador', () => {
-    const { venta } = crearVenta(5)                    // Gandalf, no Aragorn
-    agregarProducto(venta.ventaId, 6, 1)
-    confirmarVenta(venta.ventaId)
-
-    dibujar(venta.ventaId)
-
-    expect(screen.getByText('Esa boleta no existe.')).toBeTruthy()
-    expect(screen.queryByText('Compra realizada')).toBeNull()
-  })
-
-  /* Una venta ABIERTA es un carrito, no una compra */
-  it('no da por pagada una venta que sigue abierta', () => {
-    const { venta } = crearVenta(4)
-    agregarProducto(venta.ventaId, 6, 1)               // sin confirmarVenta
-
-    dibujar(venta.ventaId)
-
-    expect(screen.getByText('Esa boleta no existe.')).toBeTruthy()
+  it('un carrito todavía ABIERTO no es una boleta', async () => {
+    simularApi({ 'GET /ventas/1001': venta(1001, 'ABIERTA', [[6, 1]]) })
+    ver(1001)
+    expect(await screen.findByText('Esa boleta no existe.')).toBeTruthy()
   })
 })

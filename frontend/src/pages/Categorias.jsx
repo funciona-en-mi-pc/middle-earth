@@ -3,10 +3,12 @@ import Container from 'react-bootstrap/Container'
 import Row from 'react-bootstrap/Row'
 import { Link } from 'react-router-dom'
 
+import Cargando from '../components/Cargando.jsx'
 import CintaRegion from '../components/CintaRegion.jsx'
 import EmblemaCategoria from '../components/EmblemaCategoria.jsx'
-import { listarCategorias, listarProductos } from '../services/productoService.js'
+import { imagenCategoria, listarCategorias, listarProductos } from '../services/productoService.js'
 import { formatearOro } from '../utils/formatos.js'
+import { useCarga } from '../utils/useCarga.js'
 
 /* Categorias — Anexo 1, vista "CATEGORIAS"
    ---------------------------------------------------------
@@ -23,10 +25,23 @@ import { formatearOro } from '../utils/formatos.js'
    nuevo.
 
    REGLA 2: se cuentan solo los ACTIVOS, porque es lo que el
-   visitante va a encontrar al entrar. */
+   visitante va a encontrar al entrar.
+
+   DOS PETICIONES, NO CINCO (etapa 3)
+   Antes se pedian los productos de cada gremio por separado,
+   y con localStorage no costaba nada. Contra un servidor,
+   cada llamada es un viaje: se pide el catalogo activo UNA
+   vez y se reparte aqui por categoria. */
 
 function Categorias() {
-  const categorias = listarCategorias()
+  const { datos, error } = useCarga(async () => {
+    const [categorias, activos] = await Promise.all([
+      listarCategorias(),
+      listarProductos({ soloActivos: true }),
+    ])
+    return { categorias, activos }
+  })
+  const { categorias = [], activos = [] } = datos ?? {}
 
   return (
     <>
@@ -35,18 +50,17 @@ function Categorias() {
       <Container fluid="xxl" className="px-3 px-lg-4">
         <header className="page-head">
           <p className="eyebrow">Los gremios</p>
-          <h1>Categorias</h1>
+          <h1>Categorías</h1>
           <p className="lede">
-            Cuatro gremios abastecen a los heroes de la Tierra Media. Elige el tuyo.
+            Cuatro gremios abastecen a los héroes de la Tierra Media. Elige el tuyo.
           </p>
         </header>
 
+        {!datos && <Cargando error={error} />}
+
         <Row xs={1} sm={2} lg={4} className="g-4 pb-5">
           {categorias.map((categoria) => {
-            const productos = listarProductos({
-              categoriaId: categoria.categoriaId,
-              soloActivos: true,
-            })
+            const productos = activos.filter((p) => p.categoriaId === categoria.categoriaId)
 
             /* El precio mas bajo del gremio. Math.min sobre un
                arreglo vacio da Infinity, de ahi el guardia. */
@@ -60,11 +74,14 @@ function Categorias() {
                   className="categoria-card"
                   to={`/catalogo?categoria=${categoria.categoriaId}`}
                 >
-                  <span className="categoria-sello">
-                    <EmblemaCategoria
-                      categoriaId={categoria.categoriaId}
-                      titulo={categoria.nombre}
-                    />
+                  <span className="categoria-thumb">
+                    <img src={imagenCategoria(categoria)} alt="" loading="lazy" />
+                    <span className="categoria-sello">
+                      <EmblemaCategoria
+                        categoriaId={categoria.categoriaId}
+                        titulo={categoria.nombre}
+                      />
+                    </span>
                   </span>
 
                   <h2 className="categoria-nombre">{categoria.nombre}</h2>

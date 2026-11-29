@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import Alert from 'react-bootstrap/Alert'
 import Button from 'react-bootstrap/Button'
 import Col from 'react-bootstrap/Col'
@@ -7,38 +7,36 @@ import Form from 'react-bootstrap/Form'
 import Row from 'react-bootstrap/Row'
 import { Link, useParams } from 'react-router-dom'
 
+import Cargando from '../components/Cargando.jsx'
 import CintaRegion from '../components/CintaRegion.jsx'
 import { useAuth } from '../context/useAuth.js'
-import {
-  nombreCategoria,
-  obtenerProducto,
-  rutaImagen,
-} from '../services/productoService.js'
-import { agregarProducto, obtenerOCrearVentaAbierta } from '../services/ventaService.js'
+import { obtenerProducto, rutaImagen } from '../services/productoService.js'
+import { agregarAlCarrito } from '../services/ventaService.js'
 import { formatearOro } from '../utils/formatos.js'
+import { useCarga } from '../utils/useCarga.js'
+import { volarAlCarrito } from '../utils/volarAlCarrito.js'
 
 /* Detalle del objeto — DUENO: Jose · tarea #21
    ---------------------------------------------------------
    La ficha completa de un producto y el boton de comprar.
 
    DE DONDE SALE EL PRODUCTO
-   useParams lee el :id de la ruta /productos/:id. Llega como
-   TEXTO, y obtenerProducto se encarga de convertirlo.
+   useParams lee el :id de la ruta /productos/:id, y useCarga
+   le pide ese producto al backend. Si cambia el id (se navega
+   de un objeto a otro), se vuelve a pedir.
 
    LAS TRES RAZONES POR LAS QUE NO SE PUEDE COMPRAR
      no hay sesion ....... se invita a entrar
      falta nivel ......... regla 3 del SQL
      no queda stock ...... regla 2 del SQL
    Las tres se avisan ANTES de pulsar el boton, pero igual se
-   vuelven a comprobar en ventaService: la pagina no es quien
+   vuelven a comprobar en el backend: la pagina no es quien
    manda, solo adelanta el mensaje.
 
-   POR QUE EL PRODUCTO NO ESTA EN useState
-   Se LEE en cada dibujado, porque es un dato derivado del id
-   de la URL, no algo que esta pagina edite. Al comprar, el
-   setAlerta del final ya provoca un nuevo dibujado, asi que el
-   stock de la pantalla baja solo: no hace falta guardar nada
-   ni forzar recargas. */
+   DESPUES DE COMPRAR SE PIDE DE NUEVO
+   El stock lo bajo el servidor. recargar() vuelve a pedir el
+   producto, y la pantalla muestra las unidades que de verdad
+   quedan. */
 
 function DetalleProducto() {
   const { id } = useParams()
@@ -46,8 +44,17 @@ function DetalleProducto() {
 
   const [cantidad, setCantidad] = useState(1)
   const [alerta, setAlerta] = useState(null)
+  const imagenRef = useRef(null)
 
-  const producto = obtenerProducto(id)
+  const { datos: producto, cargando, error, recargar } = useCarga(() => obtenerProducto(id), [id])
+
+  if (cargando || error) {
+    return (
+      <Container fluid="xxl" className="px-3 px-lg-4 py-5">
+        <Cargando error={error} />
+      </Container>
+    )
+  }
 
   if (!producto) {
     return (
@@ -69,24 +76,19 @@ function DetalleProducto() {
   const agotado = producto.stock <= 0
   const puedeComprar = esJugador && !sinNivel && !agotado
 
-  const comprar = () => {
-    /* El carrito es la venta ABIERTA del jugador: si ya tiene
-       una se reutiliza, y si no se abre. */
-    const carrito = obtenerOCrearVentaAbierta(usuario.id)
-    if (!carrito.ok) {
-      setAlerta({ tipo: 'danger', texto: carrito.error })
-      return
-    }
-
-    const intento = agregarProducto(carrito.venta.ventaId, producto.productoId, cantidad)
+  const comprar = async () => {
+    /* El carrito es la venta ABIERTA del jugador: si no tiene
+       una, el backend la abre. */
+    const intento = await agregarAlCarrito(producto.productoId, cantidad)
     if (!intento.ok) {
       setAlerta({ tipo: 'danger', texto: intento.error })
       return
     }
 
-    /* Este setAlerta hace dos cosas: muestra el aviso y, de
-       paso, vuelve a dibujar la pagina con el stock ya bajado. */
+    volarAlCarrito(imagenRef.current)
     setAlerta({ tipo: 'success', texto: `${producto.nombre} agregado al carrito.` })
+    setCantidad(1)
+    recargar()
   }
 
   return (
@@ -95,18 +97,18 @@ function DetalleProducto() {
 
       <Container fluid="xxl" className="px-3 px-lg-4">
         <p className="migas">
-          <Link to="/catalogo">Mercado</Link> · {nombreCategoria(producto.categoriaId)}
+          <Link to="/catalogo">Mercado</Link> · {producto.categoriaNombre}
         </p>
 
         <Row className="g-4 g-lg-5 detalle">
           <Col lg={6}>
             <div className="detalle-marco">
-              <img src={rutaImagen(producto)} alt={producto.nombre} />
+              <img ref={imagenRef} src={rutaImagen(producto)} alt={producto.nombre} />
             </div>
           </Col>
 
           <Col lg={6}>
-            <p className="eyebrow">{nombreCategoria(producto.categoriaId)}</p>
+            <p className="eyebrow">{producto.categoriaNombre}</p>
             <h1>{producto.nombre}</h1>
 
             <p className="detalle-precio">
@@ -135,7 +137,7 @@ function DetalleProducto() {
 
             {!usuario && (
               <Alert variant="danger">
-                Para comprar, <Link to="/login?motivo=compra">inicia sesion</Link>.
+                Para comprar, <Link className="alert-link" to="/login?motivo=compra">inicia sesión</Link>.
               </Alert>
             )}
 
@@ -145,11 +147,28 @@ function DetalleProducto() {
               </Alert>
             )}
 
+            {/* Cuanto le falta, de un vistazo: la barra llega hasta
+                donde esta el jugador y la meta es el nivel del objeto. */}
             {sinNivel && (
-              <Alert variant="danger">
-                Nivel insuficiente. Tu nivel es {usuario.nivel} y este objeto pide{' '}
-                {producto.nivelRequerido}.
-              </Alert>
+              <div className="medidor-nivel">
+                <p className="mb-2">
+                  Nivel insuficiente. Tu nivel es {usuario.nivel} y este objeto pide{' '}
+                  {producto.nivelRequerido}.
+                </p>
+                <div
+                  className="barra-nivel"
+                  role="progressbar"
+                  aria-label={`Tu nivel ${usuario.nivel} de ${producto.nivelRequerido}`}
+                  aria-valuemin={1}
+                  aria-valuemax={producto.nivelRequerido}
+                  aria-valuenow={usuario.nivel}
+                >
+                  <span style={{ width: `${(usuario.nivel / producto.nivelRequerido) * 100}%` }} />
+                </div>
+                <p className="medidor-falta">
+                  Te faltan {producto.nivelRequerido - usuario.nivel} niveles
+                </p>
+              </div>
             )}
 
             {agotado && <Alert variant="danger">No quedan unidades de este objeto.</Alert>}

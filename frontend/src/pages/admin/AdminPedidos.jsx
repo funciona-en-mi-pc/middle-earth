@@ -4,16 +4,12 @@ import Badge from 'react-bootstrap/Badge'
 import Button from 'react-bootstrap/Button'
 import Table from 'react-bootstrap/Table'
 
+import Cargando from '../../components/Cargando.jsx'
+
 import { useAuth } from '../../context/useAuth.js'
-import { listarJugadores } from '../../services/jugadorService.js'
-import {
-  anularVenta,
-  cantidadProductos,
-  listarVentas,
-  totalVenta,
-} from '../../services/ventaService.js'
+import { anularVenta, listarVentas } from '../../services/ventaService.js'
 import { formatearFecha, formatearNumero, formatearOro } from '../../utils/formatos.js'
-import { CLAVES, leer } from '../../services/storage.js'
+import { useCarga } from '../../utils/useCarga.js'
 
 /* Panel · Pedidos — DUENO: Jose · tarea #41
    ---------------------------------------------------------
@@ -30,13 +26,13 @@ import { CLAVES, leer } from '../../services/storage.js'
    Solo suma las CONFIRMADAS. Una venta anulada devolvio su
    stock, asi que no factura.
 
-   Solo el ADMINISTRADOR puede anular.
+   Solo el ADMINISTRADOR puede anular. El VENDEDOR ve la lista
+   sin la columna de acciones (Anexo 1).
 
-   POR QUE NO HAY UN ESTADO CON LA LISTA
-   Las filas se LEEN del service en cada dibujado. Despues de
-   cada cambio llamamos a setAlerta, que ya provoca un nuevo
-   dibujado, asi que la tabla sale con los datos frescos sin
-   guardar nada ni forzar recargas. */
+   CADA VENTA LLEGA COMPLETA (etapa 3)
+   Con el nombre del jugador y del mercader, el total y la
+   cantidad ya calculados por el backend: una sola peticion
+   para toda la tabla. Despues de anular se llama a recargar(). */
 
 const COLOR_ESTADO = {
   CONFIRMADA: 'ok',
@@ -53,23 +49,22 @@ function AdminPedidos() {
   const [filtro, setFiltro] = useState('')
   const [alerta, setAlerta] = useState(null)
 
-  const ventas = listarVentas({ estado: filtro === '' ? undefined : filtro })
-  const jugadores = listarJugadores()
-  const mercaderes = leer(CLAVES.mercaderes, [])
+  /* Se piden TODAS una vez y se filtran aqui: el oro
+     facturado necesita las confirmadas aunque el filtro
+     muestre otra cosa. */
+  const { datos: todas, error, recargar } = useCarga(() => listarVentas())
 
-  const facturado = listarVentas({ estado: 'CONFIRMADA' })
-    .reduce((suma, v) => suma + totalVenta(v.ventaId), 0)
+  const ventas = (todas ?? []).filter((v) => filtro === '' || v.estado === filtro)
+  const facturado = (todas ?? [])
+    .filter((v) => v.estado === 'CONFIRMADA')
+    .reduce((suma, v) => suma + v.total, 0)
 
-  const nombreDe = (lista, campoId, id) => {
-    const fila = lista.find((f) => f[campoId] === id)
-    return fila ? fila.nombre : `#${id}`
-  }
-
-  const anular = (venta) => {
-    const intento = anularVenta(venta.ventaId)
+  const anular = async (venta) => {
+    const intento = await anularVenta(venta.ventaId)
     setAlerta(intento.ok
-      ? { tipo: 'success', texto: `Venta ME-${venta.ventaId} anulada. El stock volvio al almacen.` }
+      ? { tipo: 'success', texto: `Venta ME-${venta.ventaId} anulada. El stock volvió al almacén.` }
       : { tipo: 'danger', texto: intento.error })
+    recargar()
   }
 
   return (
@@ -77,7 +72,7 @@ function AdminPedidos() {
       <div className="admin-top">
         <div>
           <h1>Pedidos</h1>
-          <p className="lede">Todas las ventas del reino. Anular devuelve el stock al almacen.</p>
+          <p className="lede">Todas las ventas del reino. Anular devuelve el stock al almacén.</p>
         </div>
         <div className="kpi kpi-suelto">
           <span className="n">{formatearNumero(facturado)}</span>
@@ -110,7 +105,9 @@ function AdminPedidos() {
         </div>
       </div>
 
-      {ventas.length === 0 ? (
+      {!todas ? (
+        <Cargando error={error} />
+      ) : ventas.length === 0 ? (
         <p className="empty-state">No hay ventas con ese filtro.</p>
       ) : (
         <div className="table-card">
@@ -132,10 +129,10 @@ function AdminPedidos() {
                 <tr key={venta.ventaId}>
                   <td>ME-{venta.ventaId}</td>
                   <td>{formatearFecha(venta.fechaVenta)}</td>
-                  <td>{nombreDe(jugadores, 'jugadorId', venta.jugadorId)}</td>
-                  <td>{nombreDe(mercaderes, 'mercaderId', venta.mercaderId)}</td>
-                  <td className="num">{cantidadProductos(venta.ventaId)}</td>
-                  <td className="num">{formatearOro(totalVenta(venta.ventaId))}</td>
+                  <td>{venta.jugadorNombre}</td>
+                  <td>{venta.mercaderNombre}</td>
+                  <td className="num">{venta.cantidadProductos}</td>
+                  <td className="num">{formatearOro(venta.total)}</td>
                   <td>
                     <Badge className={COLOR_ESTADO[venta.estado]}>{venta.estado}</Badge>
                   </td>
