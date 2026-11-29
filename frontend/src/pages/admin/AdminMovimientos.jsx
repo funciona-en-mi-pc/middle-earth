@@ -5,10 +5,11 @@ import Button from 'react-bootstrap/Button'
 import Form from 'react-bootstrap/Form'
 import Table from 'react-bootstrap/Table'
 
-import { useAuth } from '../../context/useAuth.js'
+import Cargando from '../../components/Cargando.jsx'
 import { listarMovimientos, reponerStock } from '../../services/inventarioService.js'
 import { listarProductos } from '../../services/productoService.js'
 import { formatearFechaHora } from '../../utils/formatos.js'
+import { useCarga } from '../../utils/useCarga.js'
 import { validarStock } from '../../utils/validaciones.js'
 
 /* Panel · Movimientos de stock — DUENO: Jose · tarea #42
@@ -27,47 +28,47 @@ import { validarStock } from '../../utils/validaciones.js'
    y la ENTRADA por la anulacion.
 
    REPONER STOCK
-   Es PKG_INVENTARIO.REPONER_STOCK, el trabajo del herrero.
+   Es PKG_INVENTARIO.REPONER_STOCK.
    Suma unidades y deja una ENTRADA sin venta asociada. Es
    tambien la forma de darle stock a un producto nuevo, que
    nace en 0 justamente para que esa primera entrada quede
    registrada.
 
-   POR QUE NO HAY UN ESTADO CON LA LISTA
-   Las filas se LEEN del service en cada dibujado. Despues de
-   cada cambio llamamos a setAlerta, que ya provoca un nuevo
-   dibujado, asi que la tabla sale con los datos frescos sin
-   guardar nada ni forzar recargas. */
+   SOLO EL ADMINISTRADOR (etapa 3)
+   El Anexo 1 deja al VENDEDOR solo con productos y pedidos,
+   asi que esta pagina ya no tiene version "de mirar": quien
+   no es ADMINISTRADOR ni ve el enlace en el menu, y el
+   backend le responde 403. El cargo HERRERO, que antes podia
+   reponer, ya no existe.
+
+   Los filtros van a la API como parametros (?productoId=4).
+   Cada fila llega con productoNombre incluido. Despues de
+   reponer se llama a recargar(). */
 
 const TIPOS = ['ENTRADA', 'SALIDA']
 
 function AdminMovimientos() {
-  const { usuario } = useAuth()
-  const puedeTocar = usuario.cargo === 'ADMINISTRADOR' || usuario.cargo === 'HERRERO'
-
   const [filtroProducto, setFiltroProducto] = useState('')
   const [filtroTipo, setFiltroTipo] = useState('')
   const [alerta, setAlerta] = useState(null)
   const [reposicion, setReposicion] = useState({ productoId: '', cantidad: '' })
   const [errores, setErrores] = useState({ productoId: '', cantidad: '' })
 
-  const productos = listarProductos()
-  const movimientos = listarMovimientos({
+  const catalogo = useCarga(() => listarProductos())
+  const historial = useCarga(() => listarMovimientos({
     productoId: filtroProducto === '' ? undefined : filtroProducto,
     tipo: filtroTipo === '' ? undefined : filtroTipo,
-  })
+  }), [filtroProducto, filtroTipo])
 
-  const nombreProducto = (id) => {
-    const producto = productos.find((p) => p.productoId === id)
-    return producto ? producto.nombre : `#${id}`
-  }
+  const productos = catalogo.datos ?? []
+  const movimientos = historial.datos
 
   const alEscribir = (evento) => {
     const { name, value } = evento.target
     setReposicion((previa) => ({ ...previa, [name]: value }))
   }
 
-  const reponer = (evento) => {
+  const reponer = async (evento) => {
     evento.preventDefault()
 
     const revision = {
@@ -80,7 +81,7 @@ function AdminMovimientos() {
     setErrores(revision)
     if (revision.productoId || revision.cantidad) return
 
-    const intento = reponerStock(reposicion.productoId, reposicion.cantidad)
+    const intento = await reponerStock(reposicion.productoId, reposicion.cantidad)
     if (!intento.ok) {
       setAlerta({ tipo: 'danger', texto: intento.error })
       return
@@ -88,9 +89,11 @@ function AdminMovimientos() {
 
     setAlerta({
       tipo: 'success',
-      texto: `${intento.producto.nombre} quedo con ${intento.producto.stock} unidades.`,
+      texto: `${intento.producto.nombre} quedó con ${intento.producto.stock} unidades.`,
     })
     setReposicion({ productoId: '', cantidad: '' })
+    catalogo.recargar()
+    historial.recargar()
   }
 
   return (
@@ -99,15 +102,14 @@ function AdminMovimientos() {
         <div>
           <h1>Movimientos de stock</h1>
           <p className="lede">
-            Cada unidad que entra o sale del almacen deja su rastro aqui.
+            Cada unidad que entra o sale del almacén deja su rastro aquí.
           </p>
         </div>
       </div>
 
       {alerta && <Alert variant={alerta.tipo}>{alerta.texto}</Alert>}
 
-      {puedeTocar ? (
-        <Form noValidate onSubmit={reponer} className="form-linea">
+      <Form noValidate onSubmit={reponer} className="form-linea">
           <Form.Group controlId="productoId">
             <Form.Label>Reponer objeto</Form.Label>
             <Form.Select
@@ -135,11 +137,6 @@ function AdminMovimientos() {
 
           <Button type="submit" className="btn-oro">Reponer</Button>
         </Form>
-      ) : (
-        <Alert variant="danger">
-          Solo un ADMINISTRADOR o un HERRERO puede reponer stock. Tu cargo es {usuario.cargo}.
-        </Alert>
-      )}
 
       <div className="filtros">
         <div className="filtros-grupo">
@@ -179,7 +176,9 @@ function AdminMovimientos() {
         </div>
       </div>
 
-      {movimientos.length === 0 ? (
+      {!movimientos ? (
+        <Cargando error={historial.error} />
+      ) : movimientos.length === 0 ? (
         <p className="empty-state">No hay movimientos con ese filtro.</p>
       ) : (
         <div className="table-card">
@@ -200,7 +199,7 @@ function AdminMovimientos() {
                 <tr key={m.movimientoId}>
                   <td className="num">{m.movimientoId}</td>
                   <td>{formatearFechaHora(m.fechaMovimiento)}</td>
-                  <td>{nombreProducto(m.productoId)}</td>
+                  <td>{m.productoNombre}</td>
                   <td>
                     <Badge className={m.tipoMovimiento === 'ENTRADA' ? 'ok' : 'alerta'}>
                       {m.tipoMovimiento}
