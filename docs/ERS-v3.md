@@ -232,7 +232,7 @@ Sistema web de tres capas, cada una en su contenedor Docker:
 | RNF-03 | **Seguridad de las credenciales**: claves con hash BCrypt; el token firmado; un token adulterado, vencido o de otra clave se rechaza | `AuthYJwtTest` (9 pruebas) |
 | RNF-04 | **Seguridad del acceso**: la autorización se decide en el servidor; el frontend solo adapta la vista | `SeguridadIntegrationTest` (12 pruebas HTTP) |
 | RNF-05 | **Integridad transaccional**: cada operación de venta es una transacción; si una regla falla, no queda nada a medias | `@Transactional` en los servicios; `VentaServiceTest` |
-| RNF-06 | **Cobertura de pruebas** ≥ 90 % de líneas en el frontend | `npm run coverage`: 92 % de líneas, 210 pruebas |
+| RNF-06 | **Cobertura de pruebas** ≥ 90 % de líneas en el frontend | `npm run coverage`: 92 % de líneas, 222 pruebas |
 | RNF-07 | **Pruebas del backend**: cada regla de negocio tiene al menos una prueba | `./mvnw test`: 59 pruebas |
 | RNF-08 | **Despliegue reproducible**: todo el sistema se levanta con un comando | `docker compose up --build` |
 | RNF-09 | **Eficiencia del flujo de datos**: cada respuesta trae los datos derivados que la pantalla necesita (nombre de categoría, totales de la venta, cantidad de ventas), para no pedir dato por dato; las peticiones independientes salen en paralelo | DTOs del backend; `Promise.all` en el frontend |
@@ -359,4 +359,4 @@ Los `CHECK` del script Oracle se mantienen (precio > 0, stock ≥ 0, estados vá
 | Contraseñas en texto plano en el navegador | Hash BCrypt en la base; la clave solo viaja en el login |
 | La sesión guardaba `{ tipo, id }` | La sesión guarda el JWT y se renueva al abrir la página |
 | Las reglas se validaban en el navegador | Las reglas se validan en el servidor, en transacciones |
-| 452 pruebas Jasmine sobre `localStorage` | 210 pruebas Jasmine con un backend simulado + 59 pruebas JUnit en el backend |
+| 452 pruebas Jasmine sobre `localStorage` | 222 pruebas Jasmine con un backend simulado + 59 pruebas JUnit en el backend |

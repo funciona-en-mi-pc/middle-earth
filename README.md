@@ -135,7 +135,7 @@ Vienen del script Oracle de la etapa 1 y ahora viven en los `@Service` del backe
 
 ```bash
 cd backend  && ./mvnw test          # 59 pruebas: JUnit 5 + Mockito + MockMvc (base H2 en memoria)
-cd frontend && npm test             # 210 pruebas: Jasmine + Karma en Chrome
+cd frontend && npm test             # 222 pruebas: Jasmine + Karma en Chrome
 cd frontend && npm run coverage     # además genera frontend/coverage/index.html
 ```
 
