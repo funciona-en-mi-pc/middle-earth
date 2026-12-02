@@ -7,7 +7,7 @@ El sistema se prueba en tres niveles:
 | Nivel | Herramienta | Dónde | Cantidad |
 |---|---|---|---|
 | Unitario y de integración, backend | JUnit 5, Mockito, MockMvc, H2 | `backend/src/test/` | **59** |
-| Componentes y páginas, frontend | Jasmine + Karma (Chrome), Testing Library | `frontend/src/**/*.spec.js` | **210** |
+| Componentes y páginas, frontend | Jasmine + Karma (Chrome), Testing Library | `frontend/src/**/*.spec.js` | **222** |
 | De punta a punta | Chrome controlado por script, con los 3 contenedores | Recorrido documentado en el documento de integración | **31 pasos** |
 
 ```bash
@@ -83,19 +83,19 @@ Así cada prueba comprueba dos cosas: **qué le pidió la página al servidor** 
 
 | Métrica | Resultado |
 |---|---|
-| Sentencias | 90,83 % (813/895) |
-| Ramas | 84,99 % (572/673) |
-| Funciones | 87,86 % (268/305) |
-| **Líneas** | **91,97 % (722/785)** |
+| Sentencias | 90,98 % (868/954) |
+| Ramas | 85,45 % (623/729) |
+| Funciones | 87,96 % (285/324) |
+| **Líneas** | **92,42 % (769/832)** |
 
 | Carpeta | Líneas | Ramas |
 |---|---|---|
-| `components/` | 100 % | 95,9 % |
-| `utils/` | 97,0 % | 82,0 % |
-| `layouts/` | 95,7 % | 100 % |
-| `pages/` | 95,2 % | 91,7 % |
+| `components/` | 100 % | 96,7 % |
+| `utils/` | 97,8 % | 82,5 % |
+| `layouts/` | 96,0 % | 100 % |
+| `pages/` | 95,4 % | 92,3 % |
 | `context/` | 92,0 % | 100 % |
-| `services/` | 90,1 % | 75,8 % |
+| `services/` | 90,2 % | 75,3 % |
 | `pages/admin/` | 86,4 % | 81,2 % |
 
 Lo que queda sin cubrir es sobre todo el camino de error de formularios del panel que ya se prueba en otras páginas con el mismo patrón, y ramas defensivas de los services (por ejemplo, un campo numérico que llega vacío).
